@@ -319,3 +319,54 @@ it('revokes the handler lease before consulting a retry policy', function (bool 
     }
     expect($observed)->toBeInstanceOf(DeliveryStateException::class);
 })->with([false, true])->with([false, true]);
+
+it('rejects reentrant processing without stopping the outer worker or acquiring a second delivery', function (): void {
+    $probe = workerProbe();
+    $worker = null;
+    $attempts = [];
+    $handler = new CallbackHandler(static function () use (&$worker, &$attempts): void {
+        try {
+            $worker->processOne();
+        } catch (Throwable $error) {
+            $attempts[] = $error;
+        }
+    });
+    $worker = new Worker($probe, workerCodec(), $handler, workerNeverRetry());
+
+    expect($worker->processOne())->toBe(ProcessingResult::Acknowledged)
+        ->and($worker->processOne())->toBe(ProcessingResult::Acknowledged)
+        ->and($attempts)->toHaveCount(2)
+        ->and($attempts[0])->toBeInstanceOf(DeliveryStateException::class)
+        ->and($attempts[1])->toBeInstanceOf(DeliveryStateException::class)
+        ->and($probe->calls)->toBe([['receive', 0], ['acknowledge'], ['receive', 0], ['acknowledge']]);
+});
+
+it('emits exactly one redacted observation for each completed outcome and none for idle', function (string $outcome): void {
+    $probe = $outcome === 'decode' ? new WorkerProbe(new RawMessage('secret malformed body')) : workerProbe();
+    $probe->empty = $outcome === 'idle';
+    $logger = new class () extends AbstractLogger {
+        public array $records = [];
+        public function log($level, Stringable|string $message, array $context = []): void
+        {
+            $this->records[] = [$level, (string) $message, $context];
+        }
+    };
+    $handler = new CallbackHandler(static function () use ($outcome): void {
+        if ($outcome === 'reject') {
+            throw new PermanentMessageException('secret rejection');
+        }
+        if ($outcome === 'retry' || $outcome === 'fail') {
+            throw new RuntimeException('secret handler exception');
+        }
+    });
+    $policy = workerPolicy(static fn () => $outcome === 'retry' ? new RetryAfter(12) : new Fail());
+    $worker = new Worker($probe, workerCodec(), $handler, $policy, $logger);
+    $expected = match ($outcome) {
+        'idle' => ProcessingResult::Idle,
+        'ack' => ProcessingResult::Acknowledged,
+        'retry' => ProcessingResult::RetryScheduled,
+        default => ProcessingResult::Failed,
+    };
+    expect($worker->processOne())->toBe($expected)
+        ->and($logger->records)->toBe($outcome === 'idle' ? [] : [['info', 'Queue processing step completed.', ['result' => $expected->value]]]);
+})->with(['idle', 'ack', 'decode', 'reject', 'retry', 'fail']);

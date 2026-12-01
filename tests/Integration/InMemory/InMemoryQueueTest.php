@@ -415,3 +415,65 @@ it('continues across sparse status matches without omitting or repeating later f
     expect($observed)->toBe(['page-1', 'page-6', 'page-11', 'page-16', 'page-21', 'page-26', 'page-31', 'page-36', 'page-41'])
         ->and($cursor)->toBeNull();
 });
+
+it('compares raw transport headers independently of their insertion order', function (): void {
+    $codec = new class () implements MessageCodecInterface {
+        public function encode(Message $message): RawMessage
+        {
+            return new RawMessage($message->body, $message->headers);
+        }
+
+        public function decode(RawMessage $message): Message
+        {
+            throw new \LogicException('The publication comparison does not decode.');
+        }
+    };
+    $clock = new FrozenClock(new DateTimeImmutable('2026-11-27T12:00:00Z'));
+    $queue = new InMemoryQueue('jobs', $codec, $clock, 1, 1);
+    $first = message('raw-headers', 'same', new Headers(['a' => '1', 'b' => '2']));
+    $reordered = message('raw-headers', 'same', new Headers(['b' => '2', 'a' => '1']));
+    $changed = message('raw-headers', 'same', new Headers(['a' => '1', 'b' => '3']));
+
+    $queue->publisher()->publish($first);
+    $queue->publisher()->publish($reordered);
+    expect(fn () => $queue->publisher()->publish($changed))->toThrow(MessageConflictException::class);
+    $receiver = $queue->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery->raw()->headers->values)->toBe($first->headers->values);
+    $delivery->acknowledge();
+    expect($receiver->receive())->toBeNull();
+});
+
+it('rejects a negative redrive delay and keeps the failed generation recoverable', function (): void {
+    [$queue] = queue();
+    $queue->publisher()->publish(message());
+    $queue->receiver()->receive()->fail(new FailureDetails(FailureReason::Handler));
+    $store = $queue->failures();
+    $id = $store->page(new FailureQuery(1))->items[0]->failureId;
+
+    expect(fn () => $store->redrive($id, -1))->toThrow(\InvalidArgumentException::class)
+        ->and($store->find($id)->summary->status)->toBe(FailureStatus::Pending)
+        ->and($queue->receiver()->receive())->toBeNull();
+    $store->redrive($id, 0);
+    $delivery = $queue->receiver()->receive();
+    expect($delivery)->not->toBeNull()->and($delivery->metadata()->deliveryCount)->toBe(1);
+    $delivery->acknowledge();
+});
+
+it('rejects tampered failure-page cursors without invalidating the authentic continuation', function (): void {
+    [$queue] = queue();
+    $store = $queue->failures();
+    foreach (['first', 'second'] as $id) {
+        $queue->publisher()->publish(message($id));
+        $queue->receiver()->receive()->fail(new FailureDetails(FailureReason::Handler));
+    }
+    $first = $store->page(new FailureQuery(1));
+    $cursor = $first->nextCursor;
+    expect($cursor)->not->toBeNull();
+    $tampered = ($cursor[0] === 'A' ? 'B' : 'A') . substr($cursor, 1);
+    foreach ([$tampered, $cursor . '.', str_repeat('a', 513)] as $invalid) {
+        expect(fn () => $store->page(new FailureQuery(1, $invalid)))->toThrow(\InvalidArgumentException::class);
+    }
+    $second = $store->page(new FailureQuery(1, $cursor));
+    expect($second->items[0]->messageId)->toBe('second')->and($second->nextCursor)->toBeNull();
+});
