@@ -312,3 +312,33 @@ it('rejects escaped duplicate field and header names regardless of their positio
 
     expect(codec()->decode(raw($encoded))->headers->values)->toBe(['x-name' => 'value']);
 });
+
+it('rejects unsupported JSON structures even with a permissive configured parser depth', function (): void {
+    $codec = codec(new MessageLimits(4096, 100_000, 512, 10_000));
+    $nested = str_repeat('[', 1_000).'0'.str_repeat(']', 1_000);
+    $valid = wire(['headers' => (object) ['x-name' => 'value [ ] { }']]);
+
+    foreach ([
+        '['.$valid.']',
+        str_replace('"id":"message-1"', '"id":'.$nested, $valid),
+        str_replace('"id":"message-1"', '"id":{"a":"b"}', $valid),
+        str_replace('"x-name":"value [ ] { }"', '"x-name":{"a":"b"}', $valid),
+        str_replace('"x-name":"value [ ] { }"', '"x-name":["value"]', $valid),
+        str_replace('"headers":', '"extra":{}, "headers":', $valid),
+    ] as $invalid) {
+        expect(fn () => $codec->decode(raw($invalid)))->toThrow(DecodingException::class);
+    }
+
+    expect($codec->decode(raw($valid))->headers->values)->toBe(['x-name' => 'value [ ] { }']);
+});
+
+it('bounds decoded header names without rejecting escaped names at the exact byte budget', function (): void {
+    $codec = codec(new MessageLimits(4096, 100_000, 64, 3));
+    $headers = ['x-'.str_repeat('a', 30) => '', 'x-'.str_repeat('b', 30) => ''];
+    $valid = wire(['headers' => (object) $headers]);
+    $valid = str_replace('"x-', '"\u0078\u002d', $valid);
+    expect($codec->decode(raw($valid))->headers->values)->toBe($headers);
+
+    $invalid = str_replace('"headers":{', '"headers":{"extra":"",', $valid);
+    expect(fn () => $codec->decode(raw($invalid)))->toThrow(DecodingException::class);
+});

@@ -19,6 +19,10 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
 {
     private const string CONTENT_TYPE = 'application/vnd.componenta.queue+json;version=1';
 
+    // The v1 envelope permits only a root object and a string-valued header object.
+    // More permissive application depth settings cannot admit arbitrary JSON trees.
+    private const int WIRE_DEPTH = 3;
+
     private const array FIELDS = ['format', 'version', 'id', 'type', 'schemaVersion', 'headers', 'bodyBase64'];
 
     public function __construct(private MessageLimits $limits)
@@ -101,12 +105,12 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
                 throw new DecodingException('The required queue wire content type is missing or unsupported.');
             }
 
-            if (!json_validate($message->body, $this->limits->maxJsonDepth)) {
+            if (!json_validate($message->body, self::WIRE_DEPTH)) {
                 throw new JsonException(json_last_error_msg(), json_last_error());
             }
 
             $this->rejectDuplicateMemberNames($message->body);
-            $envelope = json_decode($message->body, false, $this->limits->maxJsonDepth, JSON_THROW_ON_ERROR);
+            $envelope = json_decode($message->body, false, self::WIRE_DEPTH, JSON_THROW_ON_ERROR);
             $this->validateEnvelope($envelope);
 
             $headers = new Headers(get_object_vars($envelope->headers));
@@ -210,11 +214,15 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
 
     private function rejectDuplicateMemberNames(string $json): void
     {
-        // json_validate() has already checked syntax and depth. Scan tokens
-        // without constructing another JSON object graph or recursing in PHP.
-        /** @var list<array{object: bool, keyExpected: bool, keys: array<string,true>}> $stack */
-        $stack = [];
+        // Syntax and the fixed depth were checked by json_validate(). Reject
+        // unsupported structures and unknown root members before materializing
+        // a JSON object graph. Only header names need an input-sized key set.
+        $rootKeys = [];
+        $headerKeys = [];
+        $headerBudget = $this->limits->maxHeaderBytes;
         $depth = -1;
+        $keyExpected = false;
+        $rootKey = null;
         $length = strlen($json);
 
         for ($offset = 0; $offset < $length; ++$offset) {
@@ -222,48 +230,58 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
 
             if ($character === '"') {
                 $start = $offset;
-
                 for (++$offset; $offset < $length;) {
-                    // Validated strings always have a closing quote. Skip plain
-                    // runs in native code, visiting only quotes and escapes in PHP.
                     $offset += strcspn($json, "\"\\", $offset);
-
                     if ($json[$offset] === '"') {
                         break;
                     }
-
                     $offset += 2;
                 }
 
-                if ($depth >= 0 && $stack[$depth]['object'] && $stack[$depth]['keyExpected']) {
-                    $token = substr($json, $start, $offset - $start + 1);
-                    $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);
-
-                    if (!is_string($key)) {
-                        throw new \LogicException('A validated JSON member name did not decode to a string.');
-                    }
-
-                    $index = "\0".$key;
-
-                    if (isset($stack[$depth]['keys'][$index])) {
-                        throw new DecodingException('Duplicate JSON object member names are not allowed.');
-                    }
-
-                    $stack[$depth]['keys'][$index] = true;
-                    $stack[$depth]['keyExpected'] = false;
+                if (!$keyExpected) {
+                    continue;
                 }
 
+                $token = substr($json, $start, $offset - $start + 1);
+                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);
+                if (!is_string($key)) {
+                    throw new \LogicException('A validated JSON member name did not decode to a string.');
+                }
+
+                if ($depth === 0) {
+                    if (!in_array($key, self::FIELDS, true) || isset($rootKeys[$key])) {
+                        throw new DecodingException('Unknown or duplicate queue envelope member.');
+                    }
+                    $rootKeys[$key] = true;
+                    $rootKey = $key;
+                } else {
+                    if (preg_match('/\A[a-z][a-z0-9_-]*\z/', $key) !== 1 || isset($headerKeys[$key])) {
+                        throw new DecodingException('Invalid or duplicate queue header name.');
+                    }
+                    $keyLength = strlen($key);
+                    if ($keyLength > $headerBudget) {
+                        throw new DecodingException('Header names exceed the configured byte limit.');
+                    }
+                    $headerBudget -= $keyLength;
+                    $headerKeys[$key] = true;
+                }
+                $keyExpected = false;
                 continue;
             }
 
-            if ($character === '{' || $character === '[') {
-                $stack[] = ['object' => $character === '{', 'keyExpected' => true, 'keys' => []];
+            if ($character === '{') {
+                if ($depth !== -1 && ($depth !== 0 || $rootKey !== 'headers')) {
+                    throw new DecodingException('Unexpected object in queue envelope.');
+                }
                 ++$depth;
-            } elseif ($character === '}' || $character === ']') {
-                array_pop($stack);
+                $keyExpected = true;
+            } elseif ($character === '}') {
                 --$depth;
-            } elseif ($character === ',' && $depth >= 0 && $stack[$depth]['object']) {
-                $stack[$depth]['keyExpected'] = true;
+                $keyExpected = false;
+            } elseif ($character === '[' || $character === ']') {
+                throw new DecodingException('Arrays are not part of the queue envelope.');
+            } elseif ($character === ',') {
+                $keyExpected = true;
             }
         }
     }
