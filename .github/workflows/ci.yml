@@ -16,7 +16,7 @@ jobs:
         with:
           php-version: '8.5.13'
           extensions: json, mbstring, dom, xml, xmlwriter
-          coverage: none
+          coverage: pcov
           tools: composer:v2
       - run: composer validate --strict
       - run: php tools/development-manifest.php
@@ -27,4 +27,10 @@ jobs:
         env:
           COMPOSER: composer.dev.json
       - run: php examples/basic.php
+      - run: composer coverage
+        env:
+          COMPOSER: composer.dev.json
+      - run: composer mutate
+        env:
+          COMPOSER: composer.dev.json
 

@@ -167,6 +167,11 @@ actual workload.
 | [Componenta integrations](docs/integrations.md) | CQRS, App and Console boundaries and dependency baselines |
 | [Research](docs/research.md) | Source comparison, standards and rationale |
 
+Use `COMPOSER=composer.dev.json composer coverage` and
+`COMPOSER=composer.dev.json composer mutate` with PCOV to measure the core's
+line and mutation coverage. The CI runs both checks; coverage metrics do not
+replace the behavioral and integration suites.
+
 Run `composer bench` for local codec, registry, backoff and memory-round-trip
 subjects. These measurements are separate from committed database workloads and
 are not a database throughput claim.

@@ -98,3 +98,7 @@ PostgreSQL-адаптер выполняет переходы состояния
 ## Лицензия
 
 [MIT](LICENSE).
+
+Для измерения покрытия ядра используйте PCOV и команды
+`COMPOSER=composer.dev.json composer coverage` и
+`COMPOSER=composer.dev.json composer mutate`. Эти проверки также выполняются в CI.
