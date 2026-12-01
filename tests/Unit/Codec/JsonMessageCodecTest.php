@@ -342,3 +342,26 @@ it('bounds decoded header names without rejecting escaped names at the exact byt
     $invalid = str_replace('"headers":{', '"headers":{"extra":"",', $valid);
     expect(fn () => $codec->decode(raw($invalid)))->toThrow(DecodingException::class);
 });
+
+it('enforces the decoded body limit for every base64 remainder class', function (int $length): void {
+    $payload = substr(str_repeat("\x00\xff\x80\x41", 3), 0, $length);
+    $encoded = raw(wire(['bodyBase64' => base64_encode($payload)]));
+    $accepted = codec(new MessageLimits($length, 4096, 512, 3));
+    $rejected = codec(new MessageLimits($length - 1, 4096, 512, 3));
+
+    expect($accepted->decode($encoded)->body)->toBe($payload)
+        ->and(fn () => $rejected->decode($encoded))->toThrow(DecodingException::class);
+})->with([3, 4, 5, 6, 7, 8]);
+
+it('accepts a large canonical body at the exact full-wire budget', function (): void {
+    $body = str_repeat("\x00\xff\x80\x41", 256);
+    $message = new Message('large', new MessageType('job.run', 1), $body);
+    $reference = json_encode(json_decode(wire(['id' => 'large', 'type' => 'job.run', 'bodyBase64' => base64_encode($body)]), false, 3, JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $size = strlen($reference) + strlen('content-type') + strlen(WIRE_CONTENT_TYPE);
+    $accepted = codec(new MessageLimits(strlen($body), $size, 512, 3));
+
+    expect($accepted->encode($message)->body)->toBe($reference)
+        ->and($accepted->decode(raw($reference))->body)->toBe($body)
+        ->and(fn () => codec(new MessageLimits(strlen($body), $size - 1, 512, 3))->encode($message))
+        ->toThrow(InvalidMessageException::class);
+});

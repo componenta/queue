@@ -563,3 +563,43 @@ it('does not allow live memory transport capabilities to become detached copies'
     // Immutable data remains ordinary data and is not subject to the restriction.
     expect(unserialize(serialize($message)))->toEqual($message);
 });
+
+it('validates negative durations before invoking codecs, clocks or failure lookups', function (): void {
+    $clock = new class () implements \Psr\Clock\ClockInterface {
+        public int $calls = 0;
+        public function now(): DateTimeImmutable
+        {
+            ++$this->calls;
+            return new DateTimeImmutable('2026-01-01T00:00:00Z');
+        }
+    };
+    $codec = new class () implements MessageCodecInterface {
+        public int $calls = 0;
+        public function encode(Message $message): RawMessage
+        {
+            ++$this->calls;
+            return new RawMessage($message->body);
+        }
+
+        public function decode(RawMessage $message): Message
+        {
+            throw new \LogicException('Unexpected decode.');
+        }
+    };
+    $queue = new InMemoryQueue('jobs', $codec, $clock, 1000, 3);
+    $publisher = $queue->publisher();
+    $receiver = $queue->receiver();
+    $store = $queue->failures();
+    expect(fn () => $publisher->publish(message(), -1))->toThrow(\InvalidArgumentException::class)
+        ->and($codec->calls)->toBe(0)
+        ->and($clock->calls)->toBe(0)
+        ->and(fn () => $store->redrive('absent', -1))->toThrow(\InvalidArgumentException::class);
+
+    $publisher->publish(message());
+    $delivery = $receiver->receive();
+    $calls = $clock->calls;
+    expect(fn () => $delivery->retry(-1))->toThrow(\InvalidArgumentException::class)
+        ->and($clock->calls)->toBe($calls);
+    $delivery->acknowledge();
+    expect($receiver->receive())->toBeNull();
+});

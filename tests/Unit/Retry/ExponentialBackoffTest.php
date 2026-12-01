@@ -230,3 +230,34 @@ it('matches a bounded exact rational oracle for dyadic fractional growth', funct
         }
     }
 });
+
+it('rejects invalid fractional backoff configuration before any jitter callback', function (int $initial, int $cap): void {
+    $calls = 0;
+    expect(fn () => new ExponentialBackoff($initial, $cap, 1.5, static function (int $min, int $max) use (&$calls): int {
+        ++$calls;
+
+        return $max;
+    }))->toThrow(InvalidArgumentException::class)
+        ->and($calls)->toBe(0);
+})->with([[-1, 100], [100, -1]]);
+
+it('rejects a zero fractional ordinal before consulting randomness', function (): void {
+    $calls = 0;
+    $backoff = new ExponentialBackoff(100, 1000, 1.5, static function (int $min, int $max) use (&$calls): int {
+        ++$calls;
+
+        return $max;
+    });
+    expect(fn () => $backoff->delayFor(0))->toThrow(InvalidArgumentException::class)
+        ->and($calls)->toBe(0);
+    expect($backoff->delayFor(2))->toBe(150)->and($calls)->toBe(1);
+});
+
+it('saturates fractional growth exactly at the unrepresentable positive integer boundary', function (): void {
+    if (PHP_INT_SIZE !== 8) {
+        $this->markTestSkipped('Requires a 64-bit integer boundary.');
+    }
+    $initial = 6_148_914_691_236_516_864;
+    $backoff = new ExponentialBackoff($initial, PHP_INT_MAX, 1.5, static fn (int $min, int $max): int => $max);
+    expect($backoff->delayFor(2))->toBe(PHP_INT_MAX);
+});
