@@ -387,3 +387,31 @@ it('rejects timestamp overflow before reserving the message', function (): void 
     $queue->publisher()->publish(message('second'));
     expect($receiver->receive()->metadata()->deliveryCount)->toBe(1);
 });
+
+it('continues across sparse status matches without omitting or repeating later failures', function (): void {
+    [$queue] = queue();
+    $store = $queue->failures();
+    for ($index = 1; $index <= 41; ++$index) {
+        $queue->publisher()->publish(message('page-'.$index));
+        $queue->receiver()->receive()->fail(new FailureDetails(FailureReason::Handler));
+    }
+    $all = $store->page(new FailureQuery(100))->items;
+    foreach ($all as $index => $item) {
+        if ($index % 5 !== 0) {
+            $store->discard($item->failureId);
+        }
+    }
+
+    $cursor = null;
+    $observed = [];
+    do {
+        $page = $store->page(new FailureQuery(2, $cursor, FailureStatus::Pending));
+        foreach ($page->items as $item) {
+            $observed[] = $item->messageId;
+        }
+        $cursor = $page->nextCursor;
+    } while ($cursor !== null && count($observed) <= count($all));
+
+    expect($observed)->toBe(['page-1', 'page-6', 'page-11', 'page-16', 'page-21', 'page-26', 'page-31', 'page-36', 'page-41'])
+        ->and($cursor)->toBeNull();
+});

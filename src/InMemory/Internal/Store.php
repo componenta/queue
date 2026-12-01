@@ -230,8 +230,12 @@ final class Store
         $last = $after;
         $more = false;
 
-        foreach ($this->failures as $record) {
-            if ($record->sequence <= $after || ($query->status !== null && $record->status !== $query->status)) {
+        // Failure sequences are contiguous and history is retained for the
+        // store's lifetime. Seek directly to the first sequence after the cursor.
+        $sequence = $after;
+        while ($sequence < $this->failureSequence) {
+            $record = $this->failures[$this->scope.'-'.++$sequence];
+            if ($query->status !== null && $record->status !== $query->status) {
                 continue;
             }
 
