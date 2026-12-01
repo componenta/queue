@@ -603,3 +603,42 @@ it('validates negative durations before invoking codecs, clocks or failure looku
     $delivery->acknowledge();
     expect($receiver->receive())->toBeNull();
 });
+
+it('does not duplicate candidate slots on retry or hide ready work behind the poll budget', function (): void {
+    [$queue, $clock, $codec] = queue(maxDeliveries: 3);
+    $publisher = $queue->publisher();
+    $receiver = $queue->receiver();
+    $publisher->publish(message('retried'));
+    $first = $receiver->receive();
+    expect($codec->decode($first->raw())->id)->toBe('retried');
+    $first->retry(0);
+
+    // Exactly 63 future slots precede the next ready message. A duplicate
+    // slot for the retried message would use up the 64-candidate budget.
+    foreach (range(1, 63) as $index) {
+        $publisher->publish(message('future-'.$index), 10_000);
+    }
+    $publisher->publish(message('ready'));
+    $retried = $receiver->receive();
+    expect($codec->decode($retried->raw())->id)->toBe('retried')
+        ->and($retried->metadata()->retryCount)->toBe(1)
+        ->and($retried->metadata()->deliveryCount)->toBe(2);
+    $retried->acknowledge();
+    $ready = $receiver->receive();
+    expect($ready)->not->toBeNull()->and($codec->decode($ready->raw())->id)->toBe('ready');
+    $ready->acknowledge();
+
+    $clock->advanceMilliseconds(10_000);
+    $observed = [];
+    // Terminal slots may still occupy part of one bounded poll. Keep a
+    // finite test budget and verify that every future message is delivered.
+    for ($poll = 0; $poll < 70 && count($observed) < 63; ++$poll) {
+        $delivery = $receiver->receive();
+        if ($delivery !== null) {
+            $observed[] = $codec->decode($delivery->raw())->id;
+            $delivery->acknowledge();
+        }
+    }
+    expect($observed)->toHaveCount(63)->and(array_unique($observed))->toHaveCount(63)
+        ->and($receiver->receive())->toBeNull();
+});
