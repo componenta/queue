@@ -278,3 +278,44 @@ it('allows a handler with no lease and rejects invalid wait before I/O', functio
     expect(fn () => $worker->processOne(-1))->toThrow(InvalidArgumentException::class)->and($probe->calls)->toBe([]);
     expect($worker->processOne())->toBe(ProcessingResult::Acknowledged)->and($seen)->toBeNull();
 });
+
+it('revokes the handler lease before consulting a retry policy', function (bool $catchStateError, bool $retry): void {
+    $probe = workerProbe();
+    $handlerError = new RuntimeException('handler failed');
+    $probe->renewError = new TransportException('renewal must not reach transport');
+    $lease = null;
+    $observed = null;
+    $policy = workerPolicy(static function () use (&$lease, &$observed, $catchStateError, $retry): RetryAfter|Fail {
+        try {
+            $lease->renew(100);
+        } catch (Throwable $error) {
+            $observed = $error;
+            if (!$catchStateError) {
+                throw $error;
+            }
+        }
+
+        return $retry ? new RetryAfter(12) : new Fail();
+    });
+    $worker = new Worker($probe, workerCodec(), new CallbackHandler(static function (Message $message, ProcessingContext $context) use (&$lease, $handlerError): never {
+        $lease = $context->lease;
+        throw $handlerError;
+    }), $policy);
+
+    if ($catchStateError) {
+        expect($worker->processOne())->toBe($retry ? ProcessingResult::RetryScheduled : ProcessingResult::Failed)
+            ->and($probe->calls)->toBe([['receive', 0], $retry ? ['retry', 12] : ['fail', 'handler']]);
+    } else {
+        $caught = null;
+        try {
+            $worker->processOne();
+        } catch (Throwable $error) {
+            $caught = $error;
+        }
+        expect($caught)->toBeInstanceOf(ProcessingException::class)
+            ->and($caught->processingError)->toBe($handlerError)
+            ->and($caught->infrastructureError)->toBe($observed)
+            ->and($probe->calls)->toBe([['receive', 0], ['close']]);
+    }
+    expect($observed)->toBeInstanceOf(DeliveryStateException::class);
+})->with([false, true])->with([false, true]);

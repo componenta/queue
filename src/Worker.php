@@ -72,6 +72,9 @@ final class Worker
                 $this->handler->handle($message, $context);
             } catch (Throwable $error) {
                 $processingError = $error;
+            } finally {
+                // Renewal authority belongs only to the handler invocation.
+                $guard->active = false;
             }
 
             // A caught renewal error still forbids every disposition, including retry.
