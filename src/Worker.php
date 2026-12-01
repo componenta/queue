@@ -46,7 +46,7 @@ final class Worker
 
         $this->processing = true;
         $processingError = null;
-        $guard = new LeaseGuard();
+        $guard = null;
 
         try {
             $delivery = $this->receiver->receive($waitMilliseconds);
@@ -66,7 +66,8 @@ final class Worker
 
             $metadata = $delivery->metadata();
             $lease = $delivery->lease();
-            $context = new ProcessingContext($metadata, $lease === null ? null : new ProcessingLease($lease, $guard));
+            $guard = $lease === null ? null : new LeaseGuard($lease);
+            $context = new ProcessingContext($metadata, $guard === null ? null : new ProcessingLease($guard));
 
             try {
                 $this->handler->handle($message, $context);
@@ -74,12 +75,13 @@ final class Worker
                 $processingError = $error;
             } finally {
                 // Renewal authority belongs only to the handler invocation.
-                $guard->active = false;
+                // Release the adapter capability even if the context escapes.
+                $renewalError = $guard?->revoke();
             }
 
             // A caught renewal error still forbids every disposition, including retry.
-            if ($guard->failure !== null) {
-                throw $guard->failure;
+            if ($renewalError !== null) {
+                throw $renewalError;
             }
 
             if ($processingError === null) {
@@ -107,7 +109,7 @@ final class Worker
             return ProcessingResult::Failed;
         } catch (Throwable $infrastructureError) {
             $this->stopped = true;
-            $guard->active = false;
+            $guard?->revoke();
             $closeError = null;
             try {
                 $this->receiver->close();
@@ -119,7 +121,7 @@ final class Worker
             }
             throw $infrastructureError;
         } finally {
-            $guard->active = false;
+            $guard?->revoke();
             $this->processing = false;
         }
     }

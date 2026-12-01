@@ -370,3 +370,22 @@ it('emits exactly one redacted observation for each completed outcome and none f
     expect($worker->processOne())->toBe($expected)
         ->and($logger->records)->toBe($outcome === 'idle' ? [] : [['info', 'Queue processing step completed.', ['result' => $expected->value]]]);
 })->with(['idle', 'ack', 'decode', 'reject', 'retry', 'fail']);
+
+it('does not retain an adapter capability through an escaped revoked handler lease', function (bool $handlerFails): void {
+    $probe = workerProbe();
+    $reference = WeakReference::create($probe);
+    $escapedLease = null;
+    $handler = new CallbackHandler(static function (Message $message, ProcessingContext $context) use (&$escapedLease, $handlerFails): void {
+        $escapedLease = $context->lease;
+        if ($handlerFails) {
+            throw new RuntimeException('handler failed');
+        }
+    });
+    $worker = new Worker($probe, workerCodec(), $handler, workerPolicy(static fn () => new RetryAfter(12)));
+    expect($worker->processOne())->toBe($handlerFails ? ProcessingResult::RetryScheduled : ProcessingResult::Acknowledged);
+    expect($escapedLease)->toBeInstanceOf(Componenta\Queue\LeaseInterface::class)
+        ->and(fn () => $escapedLease->renew(100))->toThrow(DeliveryStateException::class);
+
+    unset($worker, $probe);
+    expect($reference->get())->toBeNull();
+})->with([false, true]);
