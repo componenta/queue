@@ -175,9 +175,10 @@ it('does not round a large integer cap down during fractional exponentiation', f
         $this->markTestSkipped('Requires integers above 2^53.');
     }
     $maximum = 9_007_199_254_740_993;
-    $backoff = new ExponentialBackoff(4_503_599_627_370_496, $maximum, 1.5, static fn (int $min, int $max): int => $max);
+    $backoff = new ExponentialBackoff(7_205_759_403_792_794, $maximum, 1.25, static fn (int $min, int $max): int => $max);
 
-    expect($backoff->delayFor(2))->toBe(6_755_399_441_055_744)
+    // The exact product is 9_007_199_254_740_992.5: flooring must not return the cap.
+    expect($backoff->delayFor(2))->toBe(9_007_199_254_740_992)
         ->and($backoff->delayFor(3))->toBe($maximum)
         ->and($backoff->delayFor(PHP_INT_MAX))->toBe($maximum);
 });
@@ -187,4 +188,19 @@ it('does not overflow fractional growth at the native integer boundary', functio
 
     expect($backoff->delayFor(1))->toBe(PHP_INT_MAX - 1)
         ->and($backoff->delayFor(2))->toBe(PHP_INT_MAX);
+});
+
+it('matches an independent exact repeated-multiplication oracle for integral growth', function (): void {
+    foreach ([0, 1, 3, 10, intdiv(PHP_INT_MAX, 3), PHP_INT_MAX - 1] as $initial) {
+        foreach ([0, 1, 37, 10_000, PHP_INT_MAX - 1, PHP_INT_MAX] as $cap) {
+            foreach ([1, 2, 3, 7, 100] as $factor) {
+                $backoff = new ExponentialBackoff($initial, $cap, (float) $factor, static fn (int $min, int $max): int => $max);
+                $expected = min($initial, $cap);
+                foreach (range(1, 12) as $ordinal) {
+                    expect($backoff->delayFor($ordinal))->toBe($expected);
+                    $expected = $expected > intdiv($cap, $factor) ? $cap : $expected * $factor;
+                }
+            }
+        }
+    }
 });

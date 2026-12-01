@@ -262,3 +262,53 @@ it('rejects metadata whose minimum wire size cannot fit the remaining budget', f
         ->and(fn () => $codec->encode(new Message('id', $type, 'body', new Headers(['x-value' => str_repeat('a', 1000)]))))
         ->toThrow(InvalidMessageException::class);
 });
+
+it('matches an independent JSON oracle for deterministic binary and escaped metadata samples', function (): void {
+    $parts = ['plain', '🌍', "e\u{0301}", "\u{2028}", "\u{2029}", '"', '\\', '/', '{}[],:'];
+    for ($index = 0; $index < 96; ++$index) {
+        $body = substr(str_repeat(hash('sha256', 'queue-codec-' . $index, true), 4), 0, $index);
+        $id = 'sample-' . $index . '-' . $parts[$index % count($parts)];
+        $headers = new Headers([
+            'x-z' => "\0\n\r\t" . $parts[($index + 2) % count($parts)],
+            'x-a' => $parts[($index + 5) % count($parts)],
+        ]);
+        $message = new Message($id, new MessageType('job.run', $index + 1), $body, $headers);
+        $expected = json_encode([
+            'format' => 'componenta.queue',
+            'version' => 1,
+            'id' => $id,
+            'type' => 'job.run',
+            'schemaVersion' => $index + 1,
+            'headers' => (object) ['x-a' => $headers->values['x-a'], 'x-z' => $headers->values['x-z']],
+            'bodyBase64' => base64_encode($body),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $size = strlen($expected) + strlen('content-type') + strlen(WIRE_CONTENT_TYPE);
+        $accepted = codec(new MessageLimits(max(1, $index), $size, 512, 3));
+        $rejected = codec(new MessageLimits(max(1, $index), $size - 1, 512, 3));
+        $encoded = $accepted->encode($message);
+        $decoded = $accepted->decode($encoded);
+
+        expect($encoded->body)->toBe($expected)
+            ->and($decoded->id)->toBe($id)
+            ->and($decoded->body)->toBe($body)
+            ->and($decoded->type->schemaVersion)->toBe($index + 1)
+            ->and($decoded->headers->values)->toBe(['x-a' => $headers->values['x-a'], 'x-z' => $headers->values['x-z']])
+            ->and(fn () => $rejected->encode($message))->toThrow(InvalidMessageException::class)
+            ->and(fn () => $rejected->decode($encoded))->toThrow(DecodingException::class);
+    }
+});
+
+it('rejects escaped duplicate field and header names regardless of their positions', function (): void {
+    $encoded = wire(['headers' => (object) ['x-name' => 'value']]);
+    foreach ([
+        str_replace('"id":', '"\u0069\u0064":"shadow","id":', $encoded),
+        str_replace('"id":"message-1"', '"id":"message-1","\u0069\u0064":"shadow"', $encoded),
+        str_replace('"x-name":', '"\u0078\u002dname":"shadow","x-name":', $encoded),
+        str_replace('"x-name":"value"', '"x-name":"value","\u0078\u002dname":"shadow"', $encoded),
+    ] as $duplicate) {
+        expect(fn () => codec()->decode(raw($duplicate)))->toThrow(DecodingException::class);
+    }
+
+    expect(codec()->decode(raw($encoded))->headers->values)->toBe(['x-name' => 'value']);
+});
