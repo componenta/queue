@@ -204,3 +204,12 @@ it('matches an independent exact repeated-multiplication oracle for integral gro
         }
     }
 });
+
+it('rejects an oversized result when only the upper bound is passed by reference', function (): void {
+    $backoff = new ExponentialBackoff(100, 1_000, randomInt: static function (int $min, int &$max): int {
+        $max = 5_000;
+
+        return $max;
+    });
+    expect(fn () => $backoff->delayFor(1))->toThrow(UnexpectedValueException::class);
+});

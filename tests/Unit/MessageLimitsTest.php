@@ -27,3 +27,11 @@ it('rejects unusable message limits', function (int $body, int $wire, int $heade
     'insufficient JSON depth' => [1024, 1024, 512, 2],
     'unsupported native JSON depth' => [1024, 1024, 512, 2_147_483_648],
 ]);
+
+it('accepts each minimum positive byte budget and the largest supported JSON depth', function (): void {
+    $limits = new MessageLimits(1, 1, 1, 2_147_483_647);
+    expect($limits->maxBodyBytes)->toBe(1)
+        ->and($limits->maxWireBytes)->toBe(1)
+        ->and($limits->maxHeaderBytes)->toBe(1)
+        ->and($limits->maxJsonDepth)->toBe(2_147_483_647);
+});
