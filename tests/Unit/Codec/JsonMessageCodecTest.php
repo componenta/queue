@@ -230,3 +230,35 @@ it('does not overflow calculations for large configured byte budgets', function 
 
     expect($codec->decode($codec->encode($message))->body)->toBe('ordinary payload');
 });
+
+it('accounts for exact escaped metadata and base64 size at the complete wire boundary', function (string $body): void {
+    $message = new Message('id"\\🌍', new MessageType('invoice.generate', PHP_INT_MAX), $body, new Headers([
+        'x-z' => "\0\n\r\t\"\\\u{2028}\u{2029}",
+        'x-a' => 'Привет',
+    ]));
+    $expected = json_encode([
+        'format' => 'componenta.queue',
+        'version' => 1,
+        'id' => $message->id,
+        'type' => $message->type->name,
+        'schemaVersion' => $message->type->schemaVersion,
+        'headers' => (object) ['x-a' => 'Привет', 'x-z' => $message->headers->values['x-z']],
+        'bodyBase64' => base64_encode($body),
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $size = strlen($expected) + strlen('content-type') + strlen(WIRE_CONTENT_TYPE);
+    $accepted = codec(new MessageLimits(4096, $size, 512, 3));
+    $rejected = codec(new MessageLimits(4096, $size - 1, 512, 3));
+
+    expect($accepted->encode($message)->body)->toBe($expected)
+        ->and($accepted->decode($accepted->encode($message))->body)->toBe($body)
+        ->and(fn () => $rejected->encode($message))->toThrow(InvalidMessageException::class);
+})->with(['', "\xff", "\x00\xff", 'abc', 'a longer body']);
+
+it('rejects metadata whose minimum wire size cannot fit the remaining budget', function (): void {
+    $codec = codec(new MessageLimits(4096, 256, 4096, 3));
+    $type = new MessageType('job.run', 1);
+    expect(fn () => $codec->encode(new Message(str_repeat('a', 1000), $type, 'body')))
+        ->toThrow(InvalidMessageException::class)
+        ->and(fn () => $codec->encode(new Message('id', $type, 'body', new Headers(['x-value' => str_repeat('a', 1000)]))))
+        ->toThrow(InvalidMessageException::class);
+});

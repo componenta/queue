@@ -34,7 +34,7 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
             throw new InvalidMessageException('Message body exceeds the configured byte limit.');
         }
 
-        $this->headerBytes($message->headers);
+        $applicationHeaderBytes = $this->headerBytes($message->headers);
         $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);
         $headerBytes = $this->headerBytes($rawHeaders);
         $wireBudget = $this->remainingWireBudget($headerBytes);
@@ -44,26 +44,45 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
             throw new InvalidMessageException('Encoded body exceeds the configured wire byte limit.');
         }
 
+        // Subtract from the budget rather than summing potentially large lengths.
+        $remaining = $wireBudget - $base64Groups * 4;
+        foreach ([strlen($message->id), strlen($message->type->name), $applicationHeaderBytes] as $minimumBytes) {
+            if ($minimumBytes > $remaining) {
+                throw new InvalidMessageException('Message metadata exceeds the configured wire byte limit.');
+            }
+            $remaining -= $minimumBytes;
+        }
+
         $headers = $message->headers->values;
         ksort($headers, SORT_STRING);
 
         try {
-            $body = json_encode([
+            // Encode metadata first, including its exact JSON escaping cost.
+            // Base64 consists only of JSON-safe ASCII; do not allocate it until
+            // the complete envelope has been admitted.
+            $envelope = json_encode([
                 'format' => 'componenta.queue',
                 'version' => 1,
                 'id' => $message->id,
                 'type' => $message->type->name,
                 'schemaVersion' => $message->type->schemaVersion,
                 'headers' => (object) $headers,
-                'bodyBase64' => base64_encode($message->body),
+                'bodyBase64' => '',
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE, $this->limits->maxJsonDepth);
         } catch (JsonException $error) {
             throw new InvalidMessageException('Message could not be encoded as JSON.', previous: $error);
         }
 
-        if (strlen($body) > $wireBudget) {
+        $remaining = $wireBudget - strlen($envelope);
+        if ($remaining < 0 || $base64Groups > intdiv($remaining, 4)) {
             throw new InvalidMessageException('Message exceeds the configured complete wire byte limit.');
         }
+
+        // The last field is always the empty JSON string followed by the
+        // object's closing brace; replace its contents without re-encoding.
+        $body = $bodyLength === 0
+            ? $envelope
+            : substr($envelope, 0, -2).base64_encode($message->body).'"}';
 
         return new RawMessage($body, $rawHeaders);
     }
