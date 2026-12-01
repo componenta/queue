@@ -156,3 +156,35 @@ it('accepts a valid jitter result even when a by-reference callback changes its 
 
     expect($backoff->delayFor(1))->toBe(50);
 });
+
+it('calculates integral growth exactly above the native floating point precision boundary', function (): void {
+    if (PHP_INT_SIZE !== 8) {
+        $this->markTestSkipped('Requires integers above 2^53.');
+    }
+    $initial = 9_007_199_254_740_993;
+    $backoff = new ExponentialBackoff($initial, PHP_INT_MAX, 2.0, static fn (int $min, int $max): int => $max);
+
+    expect($backoff->delayFor(1))->toBe($initial)
+        ->and($backoff->delayFor(2))->toBe($initial * 2)
+        ->and($backoff->delayFor(3))->toBe($initial * 4)
+        ->and($backoff->delayFor(PHP_INT_MAX))->toBe(PHP_INT_MAX);
+});
+
+it('does not round a large integer cap down during fractional exponentiation', function (): void {
+    if (PHP_INT_SIZE !== 8) {
+        $this->markTestSkipped('Requires integers above 2^53.');
+    }
+    $maximum = 9_007_199_254_740_993;
+    $backoff = new ExponentialBackoff(4_503_599_627_370_496, $maximum, 1.5, static fn (int $min, int $max): int => $max);
+
+    expect($backoff->delayFor(2))->toBe(6_755_399_441_055_744)
+        ->and($backoff->delayFor(3))->toBe($maximum)
+        ->and($backoff->delayFor(PHP_INT_MAX))->toBe($maximum);
+});
+
+it('does not overflow fractional growth at the native integer boundary', function (): void {
+    $backoff = new ExponentialBackoff(PHP_INT_MAX - 1, PHP_INT_MAX, 1.5, static fn (int $min, int $max): int => $max);
+
+    expect($backoff->delayFor(1))->toBe(PHP_INT_MAX - 1)
+        ->and($backoff->delayFor(2))->toBe(PHP_INT_MAX);
+});

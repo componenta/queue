@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Retry;
 
+use Componenta\Backoff\ExponentialBackoff as BaseExponentialBackoff;
 use Componenta\Backoff\FullJitter;
 use InvalidArgumentException;
 
@@ -11,6 +12,7 @@ use InvalidArgumentException;
 final readonly class ExponentialBackoff
 {
     private FullJitter $jitterSource;
+    private ?BaseExponentialBackoff $integralBackoff;
 
     /** @param (callable(int, int): int)|null $randomInt */
     public function __construct(
@@ -28,6 +30,9 @@ final readonly class ExponentialBackoff
         }
 
         $this->jitterSource = new FullJitter($randomInt);
+        $this->integralBackoff = floor($multiplier) === $multiplier
+            ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier)
+            : null;
     }
 
     public function delayFor(int $retryOrdinal): int
@@ -41,32 +46,35 @@ final readonly class ExponentialBackoff
 
     private function intervalFor(int $retryOrdinal): int
     {
+        if ($this->integralBackoff !== null) {
+            return $this->integralBackoff->delayFor($retryOrdinal);
+        }
+
         $initial = min($this->initialDelayMilliseconds, $this->maximumDelayMilliseconds);
 
-        if ($retryOrdinal === 1 || $initial === 0 || $initial === $this->maximumDelayMilliseconds || $this->multiplier === 1.0) {
+        if ($retryOrdinal === 1 || $initial === 0 || $initial === $this->maximumDelayMilliseconds) {
             return $initial;
         }
 
-        $maximum = (float) $this->maximumDelayMilliseconds;
         $interval = (float) $initial;
-        $factor = min($this->multiplier, $maximum);
+        $factor = $this->multiplier;
         $exponent = $retryOrdinal - 1;
 
         // Keep the rounding of Queue's float exponentiation by squaring.
         // Saturating exponentiation takes logarithmic work even for PHP_INT_MAX.
-        // Check before multiplication or float-to-int conversion can overflow.
+        // Compare with the native integer bound before casting: a configured
+        // cap above 2^53 can round in either direction when converted to float.
         while ($exponent > 0) {
             if (($exponent & 1) === 1) {
-                if ($interval >= $maximum / $factor) {
+                $interval *= $factor;
+                if ($interval >= (float) PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {
                     return $this->maximumDelayMilliseconds;
                 }
-
-                $interval *= $factor;
             }
 
             $exponent = intdiv($exponent, 2);
             if ($exponent > 0) {
-                $factor = $factor >= $maximum / $factor ? $maximum : $factor * $factor;
+                $factor *= $factor;
             }
         }
 
