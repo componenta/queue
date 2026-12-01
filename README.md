@@ -21,16 +21,21 @@ usable without a framework, database or console application.
 
 ## Requirements and development
 
-The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock and
-PSR-3 Log. In a development checkout:
+The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock,
+PSR-3 Log and Componenta Backoff. The production manifest requires a stable
+Backoff 1.x release. Until that release is available, CI and development use
+an explicit, pinned Backoff commit through a separate generated manifest:
 
 ```sh
-composer install
-composer test
-composer analyse
-composer cs:check
+php tools/development-manifest.php
+COMPOSER=composer.dev.json composer update
+COMPOSER=composer.dev.json composer check
 php examples/basic.php
 ```
+
+This library does not commit a stale consumer lock file. The generated
+development manifest and its lock are local artifacts; after stable Backoff
+is published, ordinary `composer install` can resolve the production manifest.
 
 `composer test` runs core, memory-adapter and portable-contract tests without a
 database. The [PostgreSQL adapter](https://github.com/componenta/queue-cycle)

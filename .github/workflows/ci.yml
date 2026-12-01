@@ -18,10 +18,13 @@ jobs:
           extensions: json, mbstring, dom, xml, xmlwriter
           coverage: none
           tools: composer:v2
-      - run: composer install --no-interaction --prefer-dist --no-progress
       - run: composer validate --strict
-      - run: composer test -- --colors=never
-      - run: composer analyse
-      - run: composer cs:check
+      - run: php tools/development-manifest.php
+      - run: composer update --no-interaction --prefer-dist --no-progress
+        env:
+          COMPOSER: composer.dev.json
+      - run: composer check
+        env:
+          COMPOSER: composer.dev.json
       - run: php examples/basic.php
 

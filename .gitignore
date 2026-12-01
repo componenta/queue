@@ -6,3 +6,7 @@ vendor/
 /.env
 
 /.php-cs-fixer.cache
+
+/composer.lock
+/composer.dev.json
+/composer.dev.lock

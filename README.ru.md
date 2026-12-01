@@ -21,15 +21,20 @@
 
 ## Запуск
 
-Требуется PHP `^8.5.13`. В рабочей копии репозитория:
+Требуется PHP `^8.5.13`. Ядро использует Componenta Backoff. Основной манифест
+требует стабильный релиз Backoff 1.x. До его публикации CI и разработка
+используют отдельный манифест с закреплённым коммитом Backoff:
 
 ```sh
-composer install
-composer test
-composer analyse
-composer cs:check
+php tools/development-manifest.php
+COMPOSER=composer.dev.json composer update
+COMPOSER=composer.dev.json composer check
 php examples/basic.php
 ```
+
+Сгенерированные манифест и lock-файл остаются локальными. После выпуска
+стабильного Backoff основной манифест устанавливается обычным
+`composer install`.
 
 Последняя команда запускает полный пример публикации, выбора обработчика и
 подтверждения сообщения через очередь в памяти. Тесты PostgreSQL, схема и
