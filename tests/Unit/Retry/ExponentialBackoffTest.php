@@ -131,3 +131,28 @@ it('propagates random source failures without replacing their cause', function (
 it('uses a valid bounded default random source', function (): void {
     expect((new ExponentialBackoff(1, 1))->delayFor(1))->toBeIn([0, 1]);
 });
+
+it('does not allow a by-reference random source to widen its jitter interval', function (): void {
+    $bounds = [];
+    $backoff = new ExponentialBackoff(100, 1_000, randomInt: static function (int &$min, int &$max) use (&$bounds): int {
+        $bounds[] = [$min, $max];
+        $min = -1;
+        $max = 5_000;
+
+        return $max;
+    });
+
+    expect(fn () => $backoff->delayFor(1))->toThrow(UnexpectedValueException::class)
+        ->and($bounds)->toBe([[0, 100]]);
+});
+
+it('accepts a valid jitter result even when a by-reference callback changes its local bounds', function (): void {
+    $backoff = new ExponentialBackoff(100, 1_000, randomInt: static function (int &$min, int &$max): int {
+        $min = 99;
+        $max = 1;
+
+        return 50;
+    });
+
+    expect($backoff->delayFor(1))->toBe(50);
+});

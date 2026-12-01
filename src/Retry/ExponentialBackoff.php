@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Retry;
 
-use Closure;
 use Componenta\Backoff\FullJitter;
 use InvalidArgumentException;
-use UnexpectedValueException;
 
 /** A capped exponential interval with full jitter, measured in milliseconds. */
 final readonly class ExponentialBackoff
 {
-    /** @var FullJitter|(Closure(int, int): mixed) */
-    private FullJitter|Closure $jitterSource;
+    private FullJitter $jitterSource;
 
     /** @param (callable(int, int): int)|null $randomInt */
     public function __construct(
@@ -30,9 +27,7 @@ final readonly class ExponentialBackoff
             throw new InvalidArgumentException('Backoff multiplier must be finite and at least one.');
         }
 
-        $this->jitterSource = $randomInt === null
-            ? new FullJitter(random_int(...))
-            : Closure::fromCallable($randomInt);
+        $this->jitterSource = new FullJitter($randomInt);
     }
 
     public function delayFor(int $retryOrdinal): int
@@ -41,26 +36,7 @@ final readonly class ExponentialBackoff
             throw new InvalidArgumentException('Retry ordinal must be positive.');
         }
 
-        $interval = $this->intervalFor($retryOrdinal);
-        if ($this->jitterSource instanceof FullJitter) {
-            return $this->jitterSource->apply($interval, $this->maximumDelayMilliseconds);
-        }
-
-        // Injected sources retain Queue's range validation and failure behavior.
-        return self::validatedRandomResult(($this->jitterSource)(0, $interval), $interval);
-    }
-
-    private static function validatedRandomResult(mixed $delay, int $maximum): int
-    {
-        if (!is_int($delay) || $delay < 0 || $delay > $maximum) {
-            throw new UnexpectedValueException(sprintf(
-                'Backoff random source must return an integer between 0 and %d; got %s.',
-                $maximum,
-                get_debug_type($delay),
-            ));
-        }
-
-        return $delay;
+        return $this->jitterSource->apply($this->intervalFor($retryOrdinal), $this->maximumDelayMilliseconds);
     }
 
     private function intervalFor(int $retryOrdinal): int
