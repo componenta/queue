@@ -17,6 +17,7 @@ use Componenta\Queue\FailurePage;
 use Componenta\Queue\FailureQuery;
 use Componenta\Queue\FailureReason;
 use Componenta\Queue\FailureStatus;
+use Componenta\Queue\Internal\NonCopyableCapability;
 use Componenta\Queue\Message;
 use Componenta\Queue\MessageCodecInterface;
 use DateTimeImmutable;
@@ -27,6 +28,8 @@ use Throwable;
 /** @internal Shared storage is never exposed by a publisher, receiver or handler. */
 final class Store
 {
+    use NonCopyableCapability;
+
     private const int MAX_CANDIDATES_PER_POLL = 64;
 
     /** @var array<string,Entry> */

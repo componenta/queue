@@ -35,7 +35,7 @@ The core is not another command bus, an RPC system, a distributed scheduler, a w
 
 The core has no dependency on CQRS, App, Config, DI, Cycle ORM, a PSR-11 container or an HTTP middleware pipeline. `queue-cycle` depends directly on `cycle/database`, not the higher-level `componenta/cycle` ORM package. Composition selects instances and destinations. There is no global current queue, tenant, connection or handler.
 
-Interfaces exist at real substitution boundaries. Values, `Worker`, registry and policy implementations are concrete classes; they do not each receive a matching interface. A delivery is a resource capability with a lifecycle, not a serializable DTO. Its provider receipt, token, row ID and native client remain private.
+Interfaces exist at real substitution boundaries. Values, `Worker`, registry and policy implementations are concrete classes; they do not each receive a matching interface. A delivery is a resource capability with a lifecycle, not a serializable DTO. Live receivers, deliveries, worker leases and workers must not be cloned or serialized into independent authorities. The memory ledger is process-local and cannot be serialized through its ports. Immutable message data and metadata are not affected by this restriction. Its provider receipt, token, row ID and native client remain private.
 
 ## 3. Shared invariants
 

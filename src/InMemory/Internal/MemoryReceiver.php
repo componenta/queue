@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Componenta\Queue\InMemory\Internal;
 
 use Componenta\Queue\DeliveryInterface;
+use Componenta\Queue\Internal\NonCopyableCapability;
 use Componenta\Queue\ReceiverInterface;
 
 /** @internal Obtain this capability from InMemoryQueue. */
 final readonly class MemoryReceiver implements ReceiverInterface
 {
+    use NonCopyableCapability;
+
     private Session $session;
 
     public function __construct(private Store $store)

@@ -533,3 +533,33 @@ it('accepts a one-millisecond renewal and fences the delivery at its exact repla
     expect($recovered->metadata()->deliveryCount)->toBe(2);
     $recovered->acknowledge();
 });
+
+it('does not allow live memory transport capabilities to become detached copies', function (): void {
+    [$queue, $clock] = queue();
+    $message = message('copy-boundary');
+    $queue->publisher()->publish($message);
+    $receiver = $queue->receiver();
+    $delivery = $receiver->receive();
+    $lease = $delivery->lease();
+
+    foreach ([$receiver, $delivery, $lease] as $capability) {
+        expect(fn () => clone $capability)->toThrow(\Error::class)
+            ->and(fn () => serialize($capability))->toThrow(\LogicException::class);
+        $class = $capability::class;
+        $wire = sprintf('O:%d:"%s":0:{}', strlen($class), $class);
+        expect(fn () => unserialize($wire))->toThrow(\LogicException::class);
+    }
+
+    // Indirect serialization must not copy the ledger or its cursor identity either.
+    foreach ([$queue, $queue->publisher(), $queue->failures()] as $port) {
+        expect(fn () => serialize($port))->toThrow(\LogicException::class);
+    }
+    expect($lease->renew(1000)->expiresAt)->toEqual($clock->now()->modify('+1 second'));
+    $delivery->acknowledge();
+    expect($receiver->receive())->toBeNull();
+    $queue->publisher()->publish($message);
+    expect($receiver->receive())->toBeNull();
+
+    // Immutable data remains ordinary data and is not subject to the restriction.
+    expect(unserialize(serialize($message)))->toEqual($message);
+});

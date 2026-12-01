@@ -10,6 +10,8 @@ use Componenta\Queue\LeaseSnapshot;
 /** @internal Only renewal authority crosses the handler boundary. */
 final readonly class ProcessingLease implements LeaseInterface
 {
+    use NonCopyableCapability;
+
     public function __construct(private LeaseGuard $guard)
     {
     }

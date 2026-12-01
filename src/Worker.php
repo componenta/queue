@@ -10,6 +10,7 @@ use Componenta\Queue\Exception\PermanentMessageException;
 use Componenta\Queue\Exception\ProcessingException;
 use Componenta\Queue\Exception\ReceiverClosedException;
 use Componenta\Queue\Internal\LeaseGuard;
+use Componenta\Queue\Internal\NonCopyableCapability;
 use Componenta\Queue\Internal\ProcessingLease;
 use Componenta\Queue\Retry\RetryAfter;
 use InvalidArgumentException;
@@ -20,6 +21,8 @@ use Throwable;
 /** Processes one delivery; process supervision and waiting belong to the caller. */
 final class Worker
 {
+    use NonCopyableCapability;
+
     private bool $stopped = false;
     private bool $processing = false;
 

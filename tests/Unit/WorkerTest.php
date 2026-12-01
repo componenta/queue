@@ -415,3 +415,30 @@ it('bounds automatically captured exception types without leaking anonymous clas
             ->and($probe->failure->description)->toBeNull();
     }
 });
+
+it('rejects copying worker and handler capabilities without preventing normal settlement', function (): void {
+    $probe = workerProbe();
+    $errors = [];
+    $escaped = null;
+    $worker = new Worker($probe, workerCodec(), new CallbackHandler(static function (Message $message, ProcessingContext $context) use (&$errors, &$escaped): void {
+        $escaped = $context->lease;
+        foreach ([static fn () => clone $context->lease, static fn () => serialize($context->lease)] as $copy) {
+            try {
+                $copy();
+            } catch (Throwable $error) {
+                $errors[] = $error;
+            }
+        }
+        $context->lease->renew(100);
+    }), workerNeverRetry());
+
+    expect(fn () => clone $worker)->toThrow(Error::class)
+        ->and(fn () => serialize($worker))->toThrow(LogicException::class)
+        ->and($worker->processOne())->toBe(ProcessingResult::Acknowledged)
+        ->and($errors)->toHaveCount(2)
+        ->and($errors[0])->toBeInstanceOf(Error::class)
+        ->and($errors[1])->toBeInstanceOf(LogicException::class)
+        ->and($probe->calls)->toBe([['receive', 0], ['renew', 100], ['acknowledge']])
+        ->and(fn () => $escaped->renew(100))->toThrow(DeliveryStateException::class)
+        ->and(fn () => serialize($escaped))->toThrow(LogicException::class);
+});
