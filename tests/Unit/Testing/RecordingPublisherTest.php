@@ -179,3 +179,24 @@ it('preserves an unexpected codec failure without adding a record', function ():
 it('prevents constructing recorded metadata with a negative delay', function (): void {
     expect(fn () => new RecordedPublication(publicationMessage(), -1))->toThrow(InvalidArgumentException::class);
 });
+
+it('does not invoke the codec for a negative one-millisecond publication delay', function (): void {
+    $codec = new class () implements MessageCodecInterface {
+        public int $calls = 0;
+        public function encode(Message $message): RawMessage
+        {
+            ++$this->calls;
+            return new RawMessage('encoded');
+        }
+
+        public function decode(RawMessage $message): Message
+        {
+            throw new RuntimeException('Unexpected decode.');
+        }
+    };
+    $publisher = new RecordingPublisher($codec, 1);
+    expect(fn () => $publisher->publish(publicationMessage(), -1))->toThrow(InvalidArgumentException::class)
+        ->and($codec->calls)->toBe(0);
+    $publisher->publish(publicationMessage(), 0);
+    expect($codec->calls)->toBe(1)->and($publisher->records())->toHaveCount(1);
+});

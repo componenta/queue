@@ -213,3 +213,20 @@ it('rejects an oversized result when only the upper bound is passed by reference
     });
     expect(fn () => $backoff->delayFor(1))->toThrow(UnexpectedValueException::class);
 });
+
+it('matches a bounded exact rational oracle for dyadic fractional growth', function (): void {
+    foreach ([[3, 2], [5, 4], [9, 8]] as [$numerator, $denominator]) {
+        foreach ([0, 1, 3, 19, 1000] as $initial) {
+            foreach ([0, 1, 100, 100_000] as $cap) {
+                $backoff = new ExponentialBackoff($initial, $cap, $numerator / $denominator, static fn (int $min, int $max): int => $max);
+                $product = min($initial, $cap);
+                $divisor = 1;
+                for ($ordinal = 1; $ordinal <= 10; ++$ordinal) {
+                    expect($backoff->delayFor($ordinal))->toBe(min($cap, intdiv($product, $divisor)));
+                    $product *= $numerator;
+                    $divisor *= $denominator;
+                }
+            }
+        }
+    }
+});

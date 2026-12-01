@@ -477,3 +477,59 @@ it('rejects tampered failure-page cursors without invalidating the authentic con
     $second = $store->page(new FailureQuery(1, $cursor));
     expect($second->items[0]->messageId)->toBe('second')->and($second->nextCursor)->toBeNull();
 });
+
+it('never resurrects acknowledged or discarded messages when the original lease expires', function (bool $discarded): void {
+    [$queue, $clock] = queue(leaseMilliseconds: 1, maxDeliveries: 3);
+    $message = message('terminal');
+    $queue->publisher()->publish($message);
+    $receiver = $queue->receiver();
+    $delivery = $receiver->receive();
+    if ($discarded) {
+        $delivery->fail(new FailureDetails(FailureReason::Handler));
+        $store = $queue->failures();
+        $id = $store->page(new FailureQuery(1))->items[0]->failureId;
+        $store->discard($id);
+    } else {
+        $delivery->acknowledge();
+    }
+    $receiver->close();
+    $clock->advanceMilliseconds(10_000);
+    $queue->publisher()->publish($message);
+    $queue->publisher()->publish(message('control'));
+    $other = $queue->receiver();
+    $next = $other->receive();
+    expect($next)->not->toBeNull()->and($next->metadata()->deliveryCount)->toBe(1);
+    expect($next->raw()->body)->not->toBe($delivery->raw()->body);
+    $next->acknowledge();
+    expect($other->receive())->toBeNull();
+})->with([false, true]);
+
+it('preserves local state error precedence for expired or settled capabilities with invalid durations', function (bool $lost): void {
+    [$queue, $clock] = queue(leaseMilliseconds: 1);
+    $queue->publisher()->publish(message());
+    $receiver = $queue->receiver();
+    $delivery = $receiver->receive();
+    if ($lost) {
+        $clock->advanceMilliseconds(1);
+        expect(fn () => $delivery->acknowledge())->toThrow(DeliveryLostException::class);
+    } else {
+        $delivery->acknowledge();
+    }
+    $error = $lost ? DeliveryLostException::class : DeliveryStateException::class;
+    expect(fn () => $delivery->retry(-1))->toThrow($error)
+        ->and(fn () => $delivery->lease()->renew(0))->toThrow($error);
+})->with([false, true]);
+
+it('accepts a one-millisecond renewal and fences the delivery at its exact replacement expiry', function (): void {
+    [$queue, $clock] = queue(leaseMilliseconds: 1000);
+    $queue->publisher()->publish(message());
+    $receiver = $queue->receiver();
+    $delivery = $receiver->receive();
+    $expected = $clock->now()->modify('+1 millisecond');
+    expect($delivery->lease()->renew(1)->expiresAt)->toEqual($expected);
+    $clock->advanceMilliseconds(1);
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryLostException::class);
+    $recovered = $queue->receiver()->receive();
+    expect($recovered->metadata()->deliveryCount)->toBe(2);
+    $recovered->acknowledge();
+});
