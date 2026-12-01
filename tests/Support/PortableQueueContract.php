@@ -222,6 +222,81 @@ trait PortableQueueContract
         $this->contractThrows(InvalidArgumentException::class, fn () => $queue->failures->page(new FailureQuery(2, 'malformed')));
     }
 
+    public function testPortableHistoricalRedrivesNeverResetOrCancelANewerGeneration(): void
+    {
+        $queue = $this->contractQueue();
+        $message = $this->contractMessage('multi-generation');
+        $raw = $queue->codec->encode($message);
+        $queue->publisher->publish($message);
+        $history = [];
+        $receiver = $queue->receiver();
+
+        // A public state model: each generation starts at (retry=0, delivery=1).
+        // Each old redrive receipt remains a no-op, even while a newer lease is held.
+        for ($generation = 1; $generation <= 6; ++$generation) {
+            $delivery = $receiver->receive();
+            self::assertNotNull($delivery);
+            self::assertEquals($raw, $delivery->raw());
+            self::assertSame(0, $delivery->metadata()->retryCount);
+            self::assertSame(1, $delivery->metadata()->deliveryCount);
+            foreach ($history as $id) {
+                $queue->failures->redrive($id);
+                $this->contractThrows(FailureStateConflictException::class, fn () => $queue->failures->discard($id));
+            }
+            $queue->publisher->publish($message);
+            $this->contractThrows(MessageConflictException::class, fn () => $queue->publisher->publish($this->contractMessage('multi-generation', 'replacement')));
+            self::assertNull($queue->receiver()->receive());
+
+            if ($generation % 2 === 0) {
+                $lease = $delivery->lease();
+                self::assertNotNull($lease);
+                $delivery->retry(0);
+                $this->contractThrows(DeliveryStateException::class, fn () => $lease->renew(1000));
+                $delivery = $receiver->receive();
+                self::assertNotNull($delivery);
+                self::assertEquals($raw, $delivery->raw());
+                self::assertSame(1, $delivery->metadata()->retryCount);
+                self::assertSame(2, $delivery->metadata()->deliveryCount);
+            }
+
+            $delivery->fail(new FailureDetails(FailureReason::Handler));
+            $this->contractThrows(DeliveryStateException::class, $delivery->acknowledge(...));
+            $pending = $queue->failures->page(new FailureQuery(10, status: FailureStatus::Pending));
+            self::assertCount(1, $pending->items);
+            $id = $pending->items[0]->failureId;
+            self::assertNotContains($id, $history);
+            $snapshot = $queue->failures->find($id);
+            self::assertNotNull($snapshot);
+            self::assertEquals($raw, $snapshot->raw);
+            self::assertSame($generation % 2 === 0 ? 1 : 0, $snapshot->metadata->retryCount);
+            self::assertSame($generation % 2 === 0 ? 2 : 1, $snapshot->metadata->deliveryCount);
+
+            foreach ($history as $oldId) {
+                $queue->failures->redrive($oldId);
+                self::assertSame(FailureStatus::Redriven, $queue->failures->find($oldId)->summary->status);
+            }
+            self::assertNull($receiver->receive());
+            if ($generation < 6) {
+                $queue->failures->redrive($id);
+                $history[] = $id;
+            } else {
+                $queue->failures->discard($id);
+                $queue->failures->discard($id);
+                $this->contractThrows(FailureStateConflictException::class, fn () => $queue->failures->redrive($id));
+            }
+        }
+
+        foreach ($history as $id) {
+            $queue->failures->redrive($id);
+        }
+        $queue->publisher->publish($message);
+        self::assertNull($receiver->receive());
+        self::assertCount(5, $queue->failures->page(new FailureQuery(10, status: FailureStatus::Redriven))->items);
+        self::assertCount(1, $queue->failures->page(new FailureQuery(10, status: FailureStatus::Discarded))->items);
+        self::assertCount(0, $queue->failures->page(new FailureQuery(10, status: FailureStatus::Pending))->items);
+        $receiver->close();
+    }
+
     public function testPortableMalformedEnvelopeIsRetainedWithoutHandlerExecution(): void
     {
         $raw = new RawMessage("bad\0wire", new Headers(['content-type' => 'invalid']));
