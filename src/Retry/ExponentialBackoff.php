@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Componenta\Queue\Retry;
 
 use Closure;
+use Componenta\Backoff\FullJitter;
 use InvalidArgumentException;
 use UnexpectedValueException;
 
 /** A capped exponential interval with full jitter, measured in milliseconds. */
 final readonly class ExponentialBackoff
 {
-    /** @var Closure(int, int): mixed */
-    private Closure $randomInt;
+    /** @var FullJitter|(Closure(int, int): mixed) */
+    private FullJitter|Closure $jitterSource;
 
     /** @param (callable(int, int): int)|null $randomInt */
     public function __construct(
@@ -29,7 +30,9 @@ final readonly class ExponentialBackoff
             throw new InvalidArgumentException('Backoff multiplier must be finite and at least one.');
         }
 
-        $this->randomInt = Closure::fromCallable($randomInt ?? random_int(...));
+        $this->jitterSource = $randomInt === null
+            ? new FullJitter(random_int(...))
+            : Closure::fromCallable($randomInt);
     }
 
     public function delayFor(int $retryOrdinal): int
@@ -38,8 +41,13 @@ final readonly class ExponentialBackoff
             throw new InvalidArgumentException('Retry ordinal must be positive.');
         }
 
-        $maximum = $this->intervalFor($retryOrdinal);
-        return self::validatedRandomResult(($this->randomInt)(0, $maximum), $maximum);
+        $interval = $this->intervalFor($retryOrdinal);
+        if ($this->jitterSource instanceof FullJitter) {
+            return $this->jitterSource->apply($interval, $this->maximumDelayMilliseconds);
+        }
+
+        // Injected sources retain Queue's range validation and failure behavior.
+        return self::validatedRandomResult(($this->jitterSource)(0, $interval), $interval);
     }
 
     private static function validatedRandomResult(mixed $delay, int $maximum): int
@@ -68,6 +76,7 @@ final readonly class ExponentialBackoff
         $factor = min($this->multiplier, $maximum);
         $exponent = $retryOrdinal - 1;
 
+        // Keep the rounding of Queue's float exponentiation by squaring.
         // Saturating exponentiation takes logarithmic work even for PHP_INT_MAX.
         // Check before multiplication or float-to-int conversion can overflow.
         while ($exponent > 0) {

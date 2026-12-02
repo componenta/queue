@@ -21,6 +21,24 @@ it('retains fractional growth until the final integer millisecond interval', fun
     expect(array_map($backoff->delayFor(...), [1, 2, 3, 4]))->toBe([3, 4, 6, 10]);
 });
 
+it('preserves millisecond rounding for the existing fractional power sequence', function (): void {
+    $backoff = new ExponentialBackoff(1_000, 10_000, 1.2, static fn (int $min, int $max): int => $max);
+
+    expect($backoff->delayFor(4))->toBe(1_728);
+});
+
+it('consults the configured random source once for a zero interval', function (): void {
+    $bounds = [];
+    $backoff = new ExponentialBackoff(0, 10, randomInt: static function (int $min, int $max) use (&$bounds): int {
+        $bounds[] = [$min, $max];
+
+        return 0;
+    });
+
+    expect($backoff->delayFor(2))->toBe(0)
+        ->and($bounds)->toBe([[0, 0]]);
+});
+
 it('passes the full inclusive jitter interval to the configured random source', function (int $selected): void {
     $bounds = [];
     $backoff = new ExponentialBackoff(100, 1_000, randomInt: static function (int $min, int $max) use (&$bounds, $selected): int {
