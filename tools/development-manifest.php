@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 $manifest = json_decode(file_get_contents($root . '/composer.json'), true, 32, JSON_THROW_ON_ERROR);
-$manifest['require']['componenta/backoff'] = 'dev-main#45a4a9804fcc399e95cdacc97d1800214fb4a573 as 1.0.x-dev';
 $manifest['repositories'] = [
     [
         'type' => 'git',

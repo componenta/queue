@@ -23,8 +23,8 @@ usable without a framework, database or console application.
 
 The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock,
 PSR-3 Log and Componenta Backoff. The production manifest requires a stable
-Backoff 1.x release. Until that release is available, CI and development use
-an explicit, pinned Backoff commit through a separate generated manifest:
+Backoff 1.x release. The generated development manifest makes the published
+Backoff tags available to Composer directly from GitHub:
 
 ```sh
 php tools/development-manifest.php
@@ -33,9 +33,7 @@ COMPOSER=composer.dev.json composer check
 php examples/basic.php
 ```
 
-This library does not commit a stale consumer lock file. The generated
-development manifest and its lock are local artifacts; after stable Backoff
-is published, ordinary `composer install` can resolve the production manifest.
+The generated development manifest and its lock are local artifacts.
 
 `composer test` runs core, memory-adapter and portable-contract tests without a
 database. The [PostgreSQL adapter](https://github.com/componenta/queue-cycle)
