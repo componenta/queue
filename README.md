@@ -23,17 +23,15 @@ usable without a framework, database or console application.
 
 The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock,
 PSR-3 Log and Componenta Backoff. The production manifest requires a stable
-Backoff 1.x release. The generated development manifest makes the published
-Backoff tags available to Composer directly from GitHub:
+Backoff 1.x release from Packagist.
 
 ```sh
-php tools/development-manifest.php
-COMPOSER=composer.dev.json composer update
-COMPOSER=composer.dev.json composer check
+composer update
+composer check
 php examples/basic.php
 ```
 
-The generated development manifest and its lock are local artifacts.
+The Composer lock is a local development artifact.
 
 `composer test` runs core, memory-adapter and portable-contract tests without a
 database. The [PostgreSQL adapter](https://github.com/componenta/queue-cycle)
@@ -165,8 +163,8 @@ actual workload.
 | [Componenta integrations](docs/integrations.md) | CQRS, App and Console boundaries and dependency baselines |
 | [Research](docs/research.md) | Source comparison, standards and rationale |
 
-Use `COMPOSER=composer.dev.json composer coverage` and
-`COMPOSER=composer.dev.json composer mutate` with PCOV to measure the core's
+Use `composer coverage` and
+`composer mutate` with PCOV to measure the core's
 line and mutation coverage. The CI runs both checks; coverage metrics do not
 replace the behavioral and integration suites.
 

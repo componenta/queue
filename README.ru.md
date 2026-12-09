@@ -22,17 +22,15 @@
 ## Запуск
 
 Требуется PHP `^8.5.13`. Ядро использует Componenta Backoff. Основной манифест
-требует стабильный релиз Backoff 1.x. Сгенерированный манифест для разработки
-подключает опубликованные теги Backoff из GitHub:
+требует стабильный релиз Backoff 1.x из Packagist.
 
 ```sh
-php tools/development-manifest.php
-COMPOSER=composer.dev.json composer update
-COMPOSER=composer.dev.json composer check
+composer update
+composer check
 php examples/basic.php
 ```
 
-Сгенерированные манифест и lock-файл остаются локальными.
+Lock-файл Composer относится к локальной среде разработки.
 
 Последняя команда запускает полный пример публикации, выбора обработчика и
 подтверждения сообщения через очередь в памяти. Тесты PostgreSQL, схема и
@@ -98,5 +96,5 @@ PostgreSQL-адаптер выполняет переходы состояния
 [MIT](LICENSE).
 
 Для измерения покрытия ядра используйте PCOV и команды
-`COMPOSER=composer.dev.json composer coverage` и
-`COMPOSER=composer.dev.json composer mutate`. Эти проверки также выполняются в CI.
+`composer coverage` и
+`composer mutate`. Эти проверки также выполняются в CI.

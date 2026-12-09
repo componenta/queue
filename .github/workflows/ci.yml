@@ -19,18 +19,9 @@ jobs:
           coverage: pcov
           tools: composer:v2
       - run: composer validate --strict
-      - run: php tools/development-manifest.php
       - run: composer update --no-interaction --prefer-dist --no-progress
-        env:
-          COMPOSER: composer.dev.json
       - run: composer check
-        env:
-          COMPOSER: composer.dev.json
       - run: php examples/basic.php
       - run: composer coverage
-        env:
-          COMPOSER: composer.dev.json
       - run: composer mutate
-        env:
-          COMPOSER: composer.dev.json
 
