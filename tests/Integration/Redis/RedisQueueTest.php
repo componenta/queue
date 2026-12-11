@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Queue\Tests\Integration\Redis;
+
+use Componenta\Queue\Codec\JsonMessageCodec;
+use Componenta\Queue\CountAccuracy;
+use Componenta\Queue\Exception\DeliveryLostException;
+use Componenta\Queue\Exception\DeliveryStateException;
+use Componenta\Queue\Exception\IndeterminateOperationException;
+use Componenta\Queue\Exception\ReceiverClosedException;
+use Componenta\Queue\Exception\TransportException;
+use Componenta\Queue\FailureDetails;
+use Componenta\Queue\FailureReason;
+use Componenta\Queue\Headers;
+use Componenta\Queue\Message;
+use Componenta\Queue\MessageLimits;
+use Componenta\Queue\MessageType;
+use Componenta\Queue\OperationOutcome;
+use Componenta\Queue\Redis\RedisQueue;
+use PHPUnit\Framework\TestCase;
+use Predis\Client;
+use Predis\Response\ServerException;
+use RuntimeException;
+
+final class RedisQueueTest extends TestCase
+{
+    private Client $client;
+    private string $name;
+    private string $stream;
+    private string $delayed;
+    private string $failed;
+    private bool $loseReply = false;
+    private JsonMessageCodec $codec;
+
+    protected function setUp(): void
+    {
+        $port = getenv('COMPONENTA_TEST_REDIS_PORT');
+        if ($port === false || $port === '') {
+            self::markTestSkipped('Set COMPONENTA_TEST_REDIS_PORT to an isolated loopback Redis instance.');
+        }
+        self::assertMatchesRegularExpression('/\A[1-9]\d{0,4}\z/', $port);
+        self::assertLessThanOrEqual(65535, (int) $port);
+
+        $this->client = new Client([
+            'host' => '127.0.0.1',
+            'port' => (int) $port,
+            'timeout' => 2,
+            'read_write_timeout' => 2,
+        ]);
+        $this->name = 'redis-test-' . bin2hex(random_bytes(8));
+        $key = 'componenta:queue:{' . $this->name . '}:v1';
+        $this->stream = $key . ':stream';
+        $this->delayed = $key . ':delayed';
+        $this->failed = $key . ':failed';
+        $this->codec = new JsonMessageCodec(new MessageLimits(4096, 16384, 2048, 8));
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->stream)) {
+            $this->command('DEL', $this->stream, $this->delayed, $this->failed);
+        }
+    }
+
+    public function testAcknowledgementPreservesBinaryBodyAndContextUntilSettled(): void
+    {
+        $queue = $this->queue();
+        $message = $this->message();
+        $queue->publisher()->publish($message);
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+
+        self::assertNotNull($delivery);
+        self::assertEquals($message, $this->codec->decode($delivery->raw()));
+        self::assertSame($this->name, $delivery->metadata()->source);
+        self::assertSame(1, $delivery->metadata()->deliveryCount);
+        self::assertSame(CountAccuracy::Exact, $delivery->metadata()->countAccuracy);
+
+        try {
+            $receiver->receive();
+            self::fail('An active delivery owns the receiver slot.');
+        } catch (DeliveryStateException) {
+            $delivery->acknowledge();
+        }
+
+        self::assertNull($receiver->receive());
+        self::assertSame(0, $this->command('XLEN', $this->stream));
+        $receiver->close();
+        $receiver->close();
+        self::assertSame([], $this->command('XINFO', 'CONSUMERS', $this->stream, 'componenta-queue'));
+    }
+
+    public function testServerSchedulesPublicationAndRetryWithoutChangingTheMessage(): void
+    {
+        $queue = $this->queue();
+        $receiver = $queue->receiver();
+        $message = $this->message();
+        $delay = 60_000;
+
+        $before = $this->serverTimeMilliseconds();
+        $queue->publisher()->publish($message, $delay);
+        $after = $this->serverTimeMilliseconds();
+        self::assertNull($receiver->receive());
+        $this->makeDue($before + $delay, $after + $delay + 1);
+
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        self::assertEquals($message, $this->codec->decode($delivery->raw()));
+        self::assertSame(0, $delivery->metadata()->retryCount);
+
+        $before = $this->serverTimeMilliseconds();
+        $delivery->retry($delay);
+        $after = $this->serverTimeMilliseconds();
+        self::assertNull($receiver->receive());
+        $this->makeDue($before + $delay, $after + $delay + 1);
+
+        $retry = $receiver->receive();
+        self::assertNotNull($retry);
+        self::assertEquals($delivery->raw(), $retry->raw());
+        self::assertEquals($message, $this->codec->decode($retry->raw()));
+        self::assertSame(1, $retry->metadata()->retryCount);
+        self::assertSame(2, $retry->metadata()->deliveryCount);
+        $retry->acknowledge();
+    }
+
+    public function testWaitingReceiverPromotesWorkThatBecomesDue(): void
+    {
+        $queue = $this->queue();
+        $message = $this->message();
+        $queue->publisher()->publish($message, 100);
+
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive(5_000);
+        self::assertNotNull($delivery);
+        self::assertEquals($message, $this->codec->decode($delivery->raw()));
+        $delivery->acknowledge();
+        $receiver->close();
+    }
+
+    public function testReclaimTransfersOwnershipWithoutIncrementingScheduledRetries(): void
+    {
+        $queue = $this->queue();
+        $first = $queue->receiver();
+        $second = $queue->receiver();
+        $queue->publisher()->publish($this->message());
+        $stale = $first->receive();
+        self::assertNotNull($stale);
+        self::assertNull($second->receive());
+        $this->expirePending();
+
+        $recovered = $second->receive();
+        self::assertNotNull($recovered);
+        self::assertEquals($stale->raw(), $recovered->raw());
+        self::assertSame(2, $recovered->metadata()->deliveryCount);
+        self::assertSame(0, $recovered->metadata()->retryCount);
+
+        try {
+            $stale->acknowledge();
+            self::fail('A stale receipt must not acknowledge the new delivery.');
+        } catch (DeliveryLostException) {
+            $recovered->acknowledge();
+        }
+
+        self::assertNull($second->receive());
+        $this->expectException(ReceiverClosedException::class);
+        $first->receive();
+    }
+
+    public function testFailureCopyMustBeAcceptedBeforeTheSourceIsAcknowledged(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $this->command('SET', $this->failed, 'unavailable failure stream');
+
+        try {
+            $delivery->fail(new FailureDetails(FailureReason::Rejected));
+            self::fail('A rejected copy must be reported.');
+        } catch (TransportException $error) {
+            self::assertSame(OperationOutcome::NotApplied, $error->outcome);
+        }
+
+        self::assertSame(1, $this->command('XLEN', $this->stream));
+        $this->command('DEL', $this->failed);
+        $delivery->fail(new FailureDetails(FailureReason::Rejected));
+        self::assertNull($receiver->receive());
+        $failed = $this->failedFields();
+        self::assertSame($delivery->raw()->body, base64_decode($failed['body_base64'], true));
+        self::assertSame('rejected', $failed['reason']);
+    }
+
+    public function testCrashRecoveryLimitCapturesTheUnfinishedMessage(): void
+    {
+        $queue = $this->queue(maxDeliveries: 1);
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        self::assertNotNull($receiver->receive());
+        $receiver->close();
+        self::assertSame(1, $this->command('XLEN', $this->stream));
+        $this->expirePending();
+
+        self::assertNull($queue->receiver()->receive());
+        self::assertSame(0, $this->command('XLEN', $this->stream));
+        self::assertSame('delivery_limit', $this->failedFields()['reason']);
+    }
+
+    public function testLostAcknowledgementResponseClosesTheReceiverWithoutAnOppositeDisposition(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $this->loseReply = true;
+
+        try {
+            $delivery->acknowledge();
+            self::fail('The lost acknowledgement reply must remain indeterminate.');
+        } catch (IndeterminateOperationException $error) {
+            self::assertSame('The response was lost.', $error->getPrevious()?->getMessage());
+        }
+
+        self::assertNull($queue->receiver()->receive());
+        self::assertSame(0, $this->command('XLEN', $this->failed));
+        $this->expectException(ReceiverClosedException::class);
+        $receiver->receive();
+    }
+
+    private function queue(int $maxDeliveries = 20): RedisQueue
+    {
+        return new RedisQueue(
+            $this->command(...),
+            $this->name,
+            $this->codec,
+            visibilityTimeoutMilliseconds: 60_000,
+            maxDeliveries: $maxDeliveries,
+        );
+    }
+
+    private function message(): Message
+    {
+        return new Message(
+            'operation-1',
+            new MessageType('email.send', 1),
+            "opaque\0binary\xff",
+            new Headers(['cqrs-format' => '1', 'cqrs-context-locale' => 'ru']),
+        );
+    }
+
+    private function makeDue(int $earliest, int $latest): void
+    {
+        $scheduled = $this->command('ZRANGE', $this->delayed, 0, -1, 'WITHSCORES');
+        self::assertCount(2, $scheduled);
+        self::assertGreaterThanOrEqual($earliest, (int) $scheduled[1]);
+        self::assertLessThanOrEqual($latest, (int) $scheduled[1]);
+        $this->command('ZADD', $this->delayed, 0, $scheduled[0]);
+    }
+
+    private function expirePending(): void
+    {
+        $group = 'componenta-queue';
+        $pending = $this->command('XPENDING', $this->stream, $group, '-', '+', 1);
+        self::assertCount(1, $pending);
+        [$id, $consumer] = $pending[0];
+        $this->command('XCLAIM', $this->stream, $group, $consumer, 0, $id, 'IDLE', 60_001, 'JUSTID');
+    }
+
+    /** @return array<string, string> */
+    private function failedFields(): array
+    {
+        $records = $this->command('XRANGE', $this->failed, '-', '+');
+        self::assertCount(1, $records);
+
+        return array_column(array_chunk($records[0][1], 2), 1, 0);
+    }
+
+    private function serverTimeMilliseconds(): int
+    {
+        [$seconds, $micros] = $this->command('TIME');
+
+        return (int) $seconds * 1000 + intdiv((int) $micros, 1000);
+    }
+
+    private function command(string $name, string|int|float ...$arguments): mixed
+    {
+        $result = $this->client->executeRaw([$name, ...array_map(strval(...), $arguments)], $error);
+        if ($error) {
+            throw new ServerException((string) $result);
+        }
+        if ($name === 'EVAL' && $this->loseReply) {
+            $this->loseReply = false;
+            throw new RuntimeException('The response was lost.');
+        }
+
+        return $result;
+    }
+}

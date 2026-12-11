@@ -92,6 +92,61 @@ propagating them and cannot be reused afterward. Create a fresh session for
 recovery. A handler failure followed by a policy/settlement failure retains both
 causes in `ProcessingException`, including an additional close failure.
 
+## Redis Streams
+
+Use `Componenta\Queue\Redis\RedisQueue` to publish and consume Queue messages on
+Redis 6.2 or newer. The constructor accepts a raw Redis command executor. It
+must return successful RESP replies and throw when the server or connection
+reports an error. This example uses Predis, which the application installs
+when it selects this backend. Supply the Queue codec and the message to send.
+
+```php
+$client = new \Predis\Client('redis://127.0.0.1:6379');
+$command = static function (string $name, string|int|float ...$arguments) use ($client): mixed {
+    $reply = $client->executeRaw([$name, ...array_map(strval(...), $arguments)], $error);
+    if ($error) {
+        throw new \Predis\Response\ServerException((string) $reply);
+    }
+
+    return $reply;
+};
+
+$queue = new \Componenta\Queue\Redis\RedisQueue($command, 'emails', $codec);
+$queue->publisher()->publish($message, delayMilliseconds: 5_000);
+$receiver = $queue->receiver();
+```
+
+Pass the receiver to the usual Queue Worker. Each destination uses one
+consumer group and the keys
+`componenta:queue:{emails}:v1:stream`,
+`componenta:queue:{emails}:v1:delayed` and
+`componenta:queue:{emails}:v1:failed`. The shared hash tag supports executors
+that route both stream commands and scripts to the same Redis Cluster slot.
+Use Redis persistence and retention settings appropriate for your workload.
+Acceptance means confirmation from Redis. Repeated publication of the same
+message ID can produce multiple deliveries.
+
+Publication and retry scheduling use Redis time and millisecond delays. A
+poll promotes due records and scans one page of pending entries before reading
+new work. Use periodic or finite polling for delayed and abandoned deliveries.
+The stream grants a fixed visibility timeout. Set it consistently across a
+destination's consumers and allow enough time for a handler to finish. Each
+receiver has its own identity, and Redis checks that owner and the idle time
+before every settlement. The delivery exposes no renewable lease. Closing a
+receiver leaves unfinished work pending for reclaim.
+
+A failed or exhausted delivery saves the original raw message, retry count
+and failure details to the failed stream before the source is acknowledged.
+A lost settlement reply is indeterminate and closes the local session.
+Native redelivery retains the original message and does not increase its
+scheduled retry count. Set `maxDeliveries` to bound reservations in one
+processing run. Administrative inspection of the failed stream uses Redis
+tools.
+
+Set `COMPONENTA_TEST_REDIS_PORT` to the loopback port of a disposable Redis
+instance to run the integration checks with `composer test`.
+
+
 ## Wire format and limits
 
 `JsonMessageCodec` takes explicit `MessageLimits` for body bytes, complete wire

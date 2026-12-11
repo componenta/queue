@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Queue\Redis\Internal;
+
+use Componenta\Queue\DeliveryInterface;
+use Componenta\Queue\Exception\DeliveryStateException;
+use Componenta\Queue\Exception\IndeterminateOperationException;
+use Componenta\Queue\Exception\ReceiverClosedException;
+use Componenta\Queue\FailureDetails;
+use Componenta\Queue\FailureReason;
+use Componenta\Queue\Internal\NonCopyableCapability;
+use Componenta\Queue\ReceiverInterface;
+use Componenta\Queue\Redis\Streams;
+use Override;
+use Throwable;
+
+/** @internal */
+final class Receiver implements ReceiverInterface
+{
+    use NonCopyableCapability;
+
+    private readonly string $consumer;
+    private readonly Streams $streams;
+    private string $reclaimCursor = '0-0';
+    private bool $closed = false;
+    private bool $polled = false;
+    private ?Delivery $outstanding = null;
+
+    public function __construct(private readonly Store $store)
+    {
+        // A new session always has a distinct Redis consumer identity. An old
+        // delivery cannot become valid again after the entry is transferred.
+        $this->consumer = 'queue:' . bin2hex(random_bytes(16));
+        $this->streams = $store->streams($this->consumer);
+    }
+
+    #[Override]
+    public function receive(int $waitMilliseconds = 0): ?DeliveryInterface
+    {
+        if ($this->closed) {
+            throw new ReceiverClosedException('This Redis queue receiver is closed.');
+        }
+        if ($this->outstanding !== null) {
+            throw new DeliveryStateException('Settle the active Redis delivery before receiving again.');
+        }
+
+        Store::validateDuration($waitMilliseconds);
+        if ($waitMilliseconds === 0) {
+            return $this->poll();
+        }
+
+        $startedAt = hrtime(true);
+        $budget = $waitMilliseconds * 1_000_000;
+        do {
+            $delivery = $this->poll();
+            if ($delivery !== null) {
+                return $delivery;
+            }
+
+            $remaining = $budget - (hrtime(true) - $startedAt);
+            if ($remaining <= 0) {
+                return null;
+            }
+
+            usleep((int) min(20_000, ceil($remaining / 1000)));
+        } while (hrtime(true) - $startedAt < $budget);
+
+        return null;
+    }
+
+    private function poll(): ?DeliveryInterface
+    {
+        $this->store->prepare($this->streams);
+        $this->polled = true;
+
+        try {
+            $page = $this->streams->claim($this->store->visibilityTimeoutMilliseconds, $this->reclaimCursor);
+            $this->reclaimCursor = $page['cursor'] ?? '0-0';
+            $entry = $page['entry'] ?? $this->streams->read(null);
+
+            $snapshot = $entry === null ? null : $this->store->snapshot($entry, $this->consumer);
+        } catch (Throwable $error) {
+            $this->closed = true;
+            throw new IndeterminateOperationException('Redis queue receive was not confirmed.', $error);
+        }
+
+        if ($entry === null || $snapshot === null) {
+            return null;
+        }
+
+        $delivery = new Delivery(
+            $this->store,
+            $entry,
+            $this->consumer,
+            $snapshot['raw'],
+            $snapshot['metadata'],
+            function (bool $invalidate): void {
+                $this->outstanding = null;
+                $this->closed = $this->closed || $invalidate;
+            },
+        );
+        $this->outstanding = $delivery;
+
+        if ($snapshot['metadata']->deliveryCount > $this->store->maxDeliveries) {
+            $delivery->fail(new FailureDetails(FailureReason::DeliveryLimit));
+
+            return null;
+        }
+
+        return $delivery;
+    }
+
+    #[Override]
+    public function close(): void
+    {
+        $this->closed = true;
+        $this->outstanding?->close();
+        $this->outstanding = null;
+        if ($this->polled) {
+            $this->polled = false;
+            $this->store->releaseConsumer($this->consumer);
+        }
+    }
+}
