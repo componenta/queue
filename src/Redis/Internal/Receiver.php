@@ -12,7 +12,6 @@ use Componenta\Queue\FailureDetails;
 use Componenta\Queue\FailureReason;
 use Componenta\Queue\Internal\NonCopyableCapability;
 use Componenta\Queue\ReceiverInterface;
-use Componenta\Queue\Redis\Streams;
 use Override;
 use Throwable;
 
@@ -78,7 +77,7 @@ final class Receiver implements ReceiverInterface
         try {
             $page = $this->streams->claim($this->store->visibilityTimeoutMilliseconds, $this->reclaimCursor);
             $this->reclaimCursor = $page['cursor'] ?? '0-0';
-            $entry = $page['entry'] ?? $this->streams->read(null);
+            $entry = $page['entry'] ?? $this->streams->read();
 
             $snapshot = $entry === null ? null : $this->store->snapshot($entry, $this->consumer);
         } catch (Throwable $error) {

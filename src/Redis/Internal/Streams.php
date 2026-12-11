@@ -2,35 +2,26 @@
 
 declare(strict_types=1);
 
-namespace Componenta\Queue\Redis;
+namespace Componenta\Queue\Redis\Internal;
 
 use Closure;
 use Throwable;
 
-/**
- * Redis Streams delivery operations for adapters with different wire formats.
- * The command executor returns raw Redis replies and throws on Redis errors.
- */
+/** @internal Reads and reclaims deliveries for one Redis Queue receiver. */
 final readonly class Streams
 {
     private const string PROMOTE_SCRIPT = <<<'LUA'
-local now = ARGV[1]
-if now == '' then
-    redis.replicate_commands()
-    local time = redis.call('TIME')
-    now = string.format('%.0f', time[1] * 1000 + math.floor(time[2] / 1000))
-end
-local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, ARGV[2])
+redis.replicate_commands()
+local time = redis.call('TIME')
+local now = string.format('%.0f', time[1] * 1000 + math.floor(time[2] / 1000))
+local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, ARGV[1])
 
 for _, member in ipairs(due) do
     local record = cjson.decode(member)
     local fields = {}
-    for i = 3, #ARGV, 3 do
+    for i = 2, #ARGV do
         local name = ARGV[i]
         local value = record[name]
-        if not value and ARGV[i + 1] == '1' then
-            value = ARGV[i + 2]
-        end
         if not value then
             return redis.error_reply('Delayed Redis record is missing field ' .. name)
         end
@@ -64,42 +55,14 @@ LUA;
     }
 
     /**
-     * Append to one of the adapter's streams. A null result means Redis did not
-     * return a recognized stream ID.
-     *
-     * @param array<string, string> $fields
-     */
-    public function append(string $key, array $fields): ?string
-    {
-        $arguments = [$key, '*'];
-        foreach ($fields as $field => $value) {
-            $arguments[] = $field;
-            $arguments[] = $value;
-        }
-
-        $id = ($this->command)('XADD', ...$arguments);
-
-        return is_string($id) || is_int($id) ? (string) $id : null;
-    }
-
-    /**
      * Move due JSON records into the stream. Remove each record only after
-     * Redis accepts its stream entry. An omitted clock uses Redis time in
-     * milliseconds. An explicit score uses the caller's existing time scale.
+     * Redis accepts its stream entry. Scores use Redis time in milliseconds.
      *
-     * @param array<string, string|null> $fields Ordered stream fields and their defaults.
-     *                                         Null marks a required field.
+     * @param list<string> $fields Required stream fields in wire order.
      */
-    public function promote(string $delayed, int $limit, array $fields, ?int $now = null): void
+    public function promote(string $delayed, int $limit, array $fields): void
     {
-        $arguments = [$delayed, $this->stream, $now ?? '', $limit];
-        foreach ($fields as $name => $default) {
-            $arguments[] = $name;
-            $arguments[] = $default === null ? '0' : '1';
-            $arguments[] = $default ?? '';
-        }
-
-        ($this->command)('EVAL', self::PROMOTE_SCRIPT, 2, ...$arguments);
+        ($this->command)('EVAL', self::PROMOTE_SCRIPT, 2, $delayed, $this->stream, $limit, ...$fields);
     }
 
     /**
@@ -108,7 +71,7 @@ LUA;
      *
      * @return array{cursor: ?string, entry: ?array{id: string, fields: array<string, string>}}
      */
-    public function claim(int|float $idleMilliseconds, string $cursor = '0-0'): array
+    public function claim(int $idleMilliseconds, string $cursor): array
     {
         $response = ($this->command)(
             'XAUTOCLAIM',
@@ -134,16 +97,9 @@ LUA;
     }
 
     /** @return ?array{id: string, fields: array<string, string>} */
-    public function read(?int $blockMilliseconds): ?array
+    public function read(): ?array
     {
-        $arguments = ['GROUP', $this->group, $this->consumer, 'COUNT', 1];
-
-        if ($blockMilliseconds !== null) {
-            $arguments[] = 'BLOCK';
-            $arguments[] = $blockMilliseconds;
-        }
-
-        $response = ($this->command)('XREADGROUP', ...[...$arguments, 'STREAMS', $this->stream, '>']);
+        $response = ($this->command)('XREADGROUP', 'GROUP', $this->group, $this->consumer, 'COUNT', 1, 'STREAMS', $this->stream, '>');
 
         if (is_array($response)) {
             foreach ($response as $stream) {
@@ -154,15 +110,6 @@ LUA;
         }
 
         return null;
-    }
-
-    /** Confirm a group receipt using the stream ID. */
-    public function acknowledge(string $id, bool $delete): void
-    {
-        ($this->command)('XACK', $this->stream, $this->group, $id);
-        if ($delete) {
-            ($this->command)('XDEL', $this->stream, $id);
-        }
     }
 
     /**

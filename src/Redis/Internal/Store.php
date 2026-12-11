@@ -16,7 +16,6 @@ use Componenta\Queue\Headers;
 use Componenta\Queue\Message;
 use Componenta\Queue\MessageCodecInterface;
 use Componenta\Queue\RawMessage;
-use Componenta\Queue\Redis\Streams;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Throwable;
@@ -29,10 +28,10 @@ final readonly class Store
     private const int MAX_DURATION_MS = 2_147_483_647;
 
     private const array FIELDS = [
-        'body_base64' => null,
-        'headers' => null,
-        'retry_count' => null,
-        'delivery_offset' => null,
+        'body_base64' => true,
+        'headers' => true,
+        'retry_count' => true,
+        'delivery_offset' => true,
     ];
 
     private const string OWNED = <<<'LUA'
@@ -141,7 +140,8 @@ LUA;
 
         try {
             if ($member === null) {
-                if ($this->streams('')->append($this->streamKey, $fields) !== null) {
+                $id = ($this->command)('XADD', $this->streamKey, '*', ...self::fieldArguments($fields));
+                if (is_string($id) || is_int($id)) {
                     return;
                 }
             } elseif (($this->command)('EVAL', self::SCHEDULE, 1, $this->delayedKey, $delay, $member) === 1) {
@@ -158,7 +158,7 @@ LUA;
     {
         try {
             $streams->ensureConsumerGroup();
-            $streams->promote($this->delayedKey, $this->delayedBatchSize, self::FIELDS);
+            $streams->promote($this->delayedKey, $this->delayedBatchSize, array_keys(self::FIELDS));
         } catch (Throwable $error) {
             // Preparation may have made work visible but has not reserved a delivery.
             throw new TransportException('Redis queue preparation failed.', previous: $error);
@@ -234,21 +234,21 @@ LUA;
             $fields['retry_count'] = (string) ($metadata->retryCount + 1);
             $fields['delivery_offset'] = (string) $metadata->deliveryCount;
             if ($delay === 0) {
-                $arguments = self::appendArguments($fields);
+                $arguments = ['append', ...self::fieldArguments($fields)];
             } else {
                 $target = $this->delayedKey;
                 $arguments = ['delay', $delay, self::delayedMember($fields)];
             }
         } elseif ($failure !== null) {
             $target = $this->failedKey;
-            $arguments = self::appendArguments([
+            $arguments = ['append', ...self::fieldArguments([
                 ...array_intersect_key($entry['fields'], self::FIELDS),
                 'original_id' => $entry['id'],
                 'delivery_count' => (string) $metadata->deliveryCount,
                 'reason' => $failure->reason->value,
                 ...($failure->exceptionType === null ? [] : ['exception_type' => $failure->exceptionType]),
                 ...($failure->description === null ? [] : ['description' => $failure->description]),
-            ]);
+            ])];
         }
 
         try {
@@ -291,11 +291,11 @@ LUA;
 
     /**
      * @param array<string, string> $fields
-     * @return non-empty-list<string>
+     * @return list<string>
      */
-    private static function appendArguments(array $fields): array
+    private static function fieldArguments(array $fields): array
     {
-        $arguments = ['append'];
+        $arguments = [];
         foreach ($fields as $field => $value) {
             $arguments[] = $field;
             $arguments[] = $value;
