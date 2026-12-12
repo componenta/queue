@@ -497,3 +497,43 @@ test('the highest valid delivery offset and a nonempty native count do not overf
     $delivery->acknowledge();
     $receiver->close();
 });
+
+
+test('consumer cleanup must confirm that no pending work was removed', function (mixed $reply): void {
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', null],
+        ['EVAL', $reply],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    expect($receiver->receive())->toBeNull()
+        ->and(fn () => $receiver->close())->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class);
+    $receiver->close();
+    expect(count($executor->requests))->toBe(5);
+})->with([
+    'unexpected removed pending entries' => [1],
+    'invalid negative count' => [-1],
+    'missing confirmation' => [null],
+    'string count' => ['0'],
+    'array count' => [[0]],
+]);
+
+test('only an exact replacement refusal tuple can preserve active delivery ownership', function (array $reply): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', $reply],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and(fn () => $delivery->retry(0))->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $delivery->acknowledge())->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(6);
+})->with([
+    'trailing data' => [[2, 'Refusal.', 1]],
+    'non-list reply' => [[0 => 2, 1 => 'Refusal.', 'extra' => 'unexpected']],
+]);
