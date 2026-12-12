@@ -822,3 +822,69 @@ reviewed `5b6419b` source by SHA-256. Independent source/interface review found
 no blocker. The new optimization's CI and mutation results must be attached to
 its own published revision; earlier mutation numbers above are not relabeled.
 Only the unification branch is changed; no main merge or release.
+
+Published optimization `6e4f3169ad567775ddfcd07919aa7e6054f9d2d5` passed
+[all four CI jobs](https://github.com/componenta/queue/actions/runs/48988366743).
+The Redis 6.2/7.4/8.4 jobs each passed 462 tests / 5,005 assertions and 99.0%
+line coverage. Its full mutation profile generated 1,449 mutants: 1,285 detected,
+91 untested, 66 uncovered and seven timeouts. Strict detected/generated is
+88.68%; Pest displays 89.16% because it includes timeouts. At that denominator,
+the strict 90% target requires 1,305 detections, twenty more than observed.
+
+## Public mutation follow-up and complete survivor review — 2026-12-12
+
+All 91 UNTESTED entries from the preceding exact revision were reviewed against
+the supported public contracts. The complete ID/path/operator registry and
+per-entry reasoning are in
+[redis-integration-mutations.json](evidence/redis-integration-mutations.json).
+The 66 uncovered and seven timeout entries remain separate; no entry is
+excluded from the official denominator by this review.
+
+Two existing public scenarios were strengthened without changing production
+source. Automatic failure capture now checks that the original external Redis
+Throwable is the direct previous cause, as promised by the error contract.
+The zero-interval exponential-backoff scenario now includes fractional
+multipliers and large valid ordinals. Its independent oracle is zero delay and
+one jitter call with `[0, 0]`; a temporary error handler verifies that this valid
+input emits no PHP diagnostic. The handler is restored in `finally` before any
+assertion, including when the operation throws.
+
+| Targeted evidence | Current source | Exact scratch mutation |
+| --- | --- | --- |
+| Original cause, `635e6d6aeb7c33ad` | 3 cases / 13 assertions pass | 1 failure, 2 pass; failure is the expected original-object identity assertion |
+| Zero fractional backoff, `e2d54ced03907d27` | Complete backoff file: 45 cases / 2,832 assertions pass | Four selected zero-interval cases: 2 fail, 2 pass; expected NAN-to-integer diagnostic becomes ErrorException |
+
+Test hashes remained unchanged between each baseline and replay. Production
+hashes remained unchanged throughout. These are passing baseline tests with
+observed mutant sensitivity, not a claimed historical production RED/GREEN.
+The replay evidence is not added manually to the official mutation numerator.
+Independent review found no blocker in either scenario or in restoration of
+Pest's error handler.
+
+| Review category | Entries | Meaning and evidence limit |
+| --- | ---: | --- |
+| Public tests strengthened | 2 | Expected failures observed on the two exact scratch mutants |
+| Public contract or reachable-state invariant | 58 | Source/specification reasoning explains the allowed result; scoped to supported public paths, not arbitrary internal state |
+| Opaque identity/key parameters | 8 | Exact random byte lengths or prefixes are not promised; changed entropy is not mathematically equivalent |
+| Timing proof open | 13 | Default wait, remaining-budget arithmetic, pacing or boundary rounding; current executor seam cannot deterministically control native time/sleep |
+| Finite arithmetic oracle only | 4 | Existing independent 4,870-scenario check is useful evidence, not proof over the whole numeric domain |
+| Resource proof open | 3 | Final malformed-input rejection does not establish the pre-materialization resource bound |
+| Allocation-only difference | 2 | Same public values with different allocation behavior; functional assertions do not measure that benefit |
+| Complexity-only difference | 1 | Pagination break-to-continue preserves returned values but scans the remaining store |
+| **Total** | **91** | Every original UNTESTED ID appears exactly once |
+
+The timing entries are not declared equivalent: examples change a zero default
+wait to one millisecond, add a sleep after I/O consumes the budget, or remove
+pacing. No flaky elapsed-time gate or private clock replacement was introduced
+to inflate the score. Resource entries likewise retain a proof gap rather than
+receiving another assertion of an already checked final exception. The current
+guards and pagination break are intact; this review found no new production
+defect in those paths.
+
+Complete local acceptance on the unchanged source passed **465 tests / 5,012
+assertions**, no skips, PHPStan MAX, style, platform requirements and the basic
+example, using PHP 8.5.13 and disposable Redis 7.4.2. All 20 installed shared
+Redis PHP source files still match the reviewed pin by SHA-256. No runner,
+threshold, exclusion, production dependency or public signature changed. The
+new revision's complete CI mutation result must be evaluated separately from
+these focused replays.

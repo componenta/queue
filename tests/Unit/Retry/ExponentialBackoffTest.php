@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Queue\Tests\Unit\Retry;
 
 use Componenta\Queue\Retry\ExponentialBackoff;
+use ErrorException;
 use InvalidArgumentException;
 use RuntimeException;
 use UnexpectedValueException;
@@ -27,17 +28,31 @@ it('preserves millisecond rounding for the existing fractional power sequence', 
     expect($backoff->delayFor(4))->toBe(1_728);
 });
 
-it('consults the configured random source once for a zero interval', function (): void {
+it('keeps zero intervals warning-free and consults the configured random source once', function (float $multiplier, int $ordinal): void {
     $bounds = [];
-    $backoff = new ExponentialBackoff(0, 10, randomInt: static function (int $min, int $max) use (&$bounds): int {
+    $backoff = new ExponentialBackoff(0, 10, $multiplier, static function (int $min, int $max) use (&$bounds): int {
         $bounds[] = [$min, $max];
 
         return 0;
     });
 
-    expect($backoff->delayFor(2))->toBe(0)
+    set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
+        throw new ErrorException($message, 0, $severity, $file, $line);
+    });
+    try {
+        $delay = $backoff->delayFor($ordinal);
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($delay)->toBe(0)
         ->and($bounds)->toBe([[0, 0]]);
-});
+})->with([
+    'integral second retry' => [2.0, 2],
+    'fractional second retry' => [1.5, 2],
+    'fractional large retry ordinal' => [1.5, 2049],
+    'fractional largest retry ordinal' => [1.5, PHP_INT_MAX],
+]);
 
 it('passes the full inclusive jitter interval to the configured random source', function (int $selected): void {
     $bounds = [];

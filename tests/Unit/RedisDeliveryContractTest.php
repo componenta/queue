@@ -659,8 +659,17 @@ test('automatic failure capture preserves terminal classification and cannot exp
         ['EVAL', 0],
     ]);
     $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), maxDeliveries: 1))->receiver();
-    expect(fn () => $receiver->receive())->toThrow($expected)
-        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+    $observed = null;
+    try {
+        $receiver->receive();
+    } catch (Throwable $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBeInstanceOf($expected);
+    if ($reply instanceof Throwable) {
+        expect($observed?->getPrevious())->toBe($reply);
+    }
+    expect(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
         ->and(count($executor->requests))->toBe(6);
     $receiver->close();
     $receiver->close();
