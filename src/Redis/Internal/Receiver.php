@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Queue\Redis\Internal;
 
 use Componenta\Queue\DeliveryInterface;
+use Componenta\Queue\Exception\DeliveryLostException;
 use Componenta\Queue\Exception\DeliveryStateException;
 use Componenta\Queue\Exception\IndeterminateOperationException;
 use Componenta\Queue\Exception\ReceiverClosedException;
@@ -103,7 +104,21 @@ final class Receiver implements ReceiverInterface
         $this->outstanding = $delivery;
 
         if ($snapshot['metadata']->deliveryCount > $this->store->maxDeliveries) {
-            $delivery->fail(new FailureDetails(FailureReason::DeliveryLimit));
+            try {
+                $delivery->fail(new FailureDetails(FailureReason::DeliveryLimit));
+            } catch (Throwable $error) {
+                // A reservation was made but no delivery was handed to the caller.
+                // Revoke the local capability without acknowledging pending work.
+                $delivery->close();
+                $this->outstanding = null;
+                $this->closed = true;
+
+                if ($error instanceof IndeterminateOperationException || $error instanceof DeliveryLostException) {
+                    throw $error;
+                }
+
+                throw new IndeterminateOperationException('Redis queue automatic failure capture was not confirmed.', $error);
+            }
 
             return null;
         }
