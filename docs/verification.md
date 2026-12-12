@@ -519,3 +519,62 @@ backoff and JSON scan behavior require further review. The paired benchmarks
 for Lock and Rate Limiter also passed in their respective unification branches;
 their detailed evidence is recorded in those repositories. No main merge or
 release performed.
+
+### Exact settlement acknowledgements and bounded resource contracts — 2026-12-12
+
+Two further reply-classification gaps were found. The consumer cleanup script
+may safely return only the integer 0: either no consumer was removed, or
+an empty consumer was removed without discarding pending work. Previously,
+other replies were silently accepted. Also, a malformed replacement refusal
+with trailing or non-list data could be classified as NotApplied and leave
+the delivery active, without a confirmed no-effect outcome.
+
+[RED 48977611789](https://github.com/componenta/queue/actions/runs/48977611789)
+at 9c63b5b: all seven new tests failed on the old behavior on all three
+Redis versions; 431 earlier tests passed. Implementation 4c6c0fa passed 438
+tests but PHPStan reported a redundant list check against the interface
+PHPDoc. The runtime reply check was extracted to a mixed-valued boundary,
+without changing the assertions or analysis level.
+[GREEN 48977913357](https://github.com/componenta/queue/actions/runs/48977913357)
+at 14b81c7: all four jobs passed, including 438 tests and 4889 assertions
+per server job. Unexpected cleanup outcomes are indeterminate; the local
+receiver remains closed and repeated close does not replay cleanup. Only
+the exact ordered [2, string] refusal tuple preserves an active
+caller-owned delivery. No stored message format or Lua source changed.
+
+[Expanded audit 48978243237](https://github.com/componenta/queue/actions/runs/48978243237)
+at ce574ae: 4/4 jobs passed, 452 tests and 4931 assertions per server job.
+Fourteen additional cases cover early wire-budget rejection without
+allocating an oversized JSON envelope, exact minimal envelopes, polling
+when I/O consumes the budget, confirmed delivery during a positive wait,
+automatic settlement terminal outcomes, acknowledgement metadata,
+the InMemory candidate budget and injected-clock behavior. Resource
+checks preallocate their bounded inputs and warm the rejection path before
+measuring transient allocation. No new application data limit is imposed.
+
+| Metric | Prior | Current |
+| --- | ---: | ---: |
+| Tests | 431 | 452 |
+| Assertions | 4859 | 4931 |
+| Line coverage | 98.7% | 98.9% |
+| Pest score | 88.06% | 89.00% |
+| Strict detected / generated | 87.57% (1254/1432) | 88.51% (1279/1445) |
+| Untested | 104 | 93 |
+| Uncovered | 67 | 66 |
+| Timeouts | 7 | 7 |
+
+The final profile again shows seven approximately five-second slowest
+mutants: two in InMemory failure-page iteration, two in the JSON string
+scan, and three in fractional backoff exponentiation. Source inspection
+identifies progress/termination changes; the native profile does not
+independently label every timeout, so these remain diagnostic evidence,
+not confirmed detections. No timeout threshold or mutant exclusion was
+changed. The strict 90% target remains open: 1301 detections are required,
+22 more with the current denominator. The remaining equivalent and
+unreachable candidates need contract-based review, not assertions about
+private implementation details.
+
+The paired migration benchmark job passed; no production optimization was
+made in this slice. Comparative performance work is still open for Lock
+and Queue. The unification branch only was changed; no main merge or
+release performed.
