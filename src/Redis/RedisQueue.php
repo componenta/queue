@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Redis;
 
+use Componenta\Clock\MonotonicClock;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Clock\NativeSleeper;
+use Componenta\Clock\SleeperInterface;
 use Componenta\Queue\MessageCodecInterface;
 use Componenta\Queue\PublisherInterface;
 use Componenta\Queue\ReceiverInterface;
@@ -57,8 +61,10 @@ final readonly class RedisQueue
         return new Publisher($this->store);
     }
 
-    public function receiver(): ReceiverInterface
-    {
-        return new Receiver($this->store);
+    public function receiver(
+        MonotonicClockInterface $clock = new MonotonicClock(),
+        SleeperInterface $sleeper = new NativeSleeper(),
+    ): ReceiverInterface {
+        return new Receiver($this->store, $clock, $sleeper);
     }
 }

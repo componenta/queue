@@ -57,13 +57,21 @@ PHP `^8.5.13` is the project baseline, aligned with the inspected CQRS developme
 | `psr/clock:^1.0` | Clock dependency where application timestamps are created | Inject the clock; do not obtain it from a container inside core services |
 | `psr/log:^3.0` | Optional operational logging through the core's configured logger | Logging failures must not change delivery disposition |
 | `cycle/database:^2.24` | `queue-cycle`, directly | Implemented against 2.24.0; independent CI passed PostgreSQL 16.16, 17.12 and 18.7 |
-| `componenta/clock:^1.2` | Optional application composition | `v1.2.0` exists and supports Config 3/4 |
+| `componenta/clock:^2.1` | Required by Redis receiver monotonic deadlines and waiting; introduces `ext-mbstring` | Provisional unpublished version; exact source `3b99b84b23201e592960ef852da3a824b3e8703f` is installed and compared in the development CI fixture |
 | `componenta/identity` | Application-side ID generation | Core accepts an ID and does not duplicate UUID generation |
 | `componenta/cqrs:^5.0` | New CQRS bridge | Implemented and tested on the reviewed CQRS 5 branch; published release compatibility remains a separate condition |
 | `componenta/app:^6.0` | App integration | Implemented and tested on the reviewed unified App 6 branch |
 | Config 4 / DI 6 | App integration when their APIs are used | One real development graph is installed and exercised by the package and ecosystem fixtures |
 
-These constraints do not block independent queue core development or release. An integration must not publish a stable package whose required compatible versions are unavailable. A development integration fixture may pin reviewed branches explicitly; production manifests must not hide this with aliases pretending an unreleased version is released.
+These constraints permit development on the unification branch. Its Redis and Clock requirements must be available as compatible releases before publishing a stable Queue package. A development integration fixture may pin reviewed branches explicitly; production manifests must not hide this with aliases pretending an unreleased version is released.
+
+`RedisQueue::receiver()` accepts the shared monotonic clock and sleeper for that
+session, with native defaults. Every positive `receive()` owns a fresh local
+deadline; zero wait does not access these providers. Queue retains its polling
+policy instead of copying LockWaiter's interval policy. Local timing failures
+propagate without reclassifying known Redis effects, and Redis server time
+continues to govern storage eligibility and leases. The PSR-20 clock used by
+other application/in-memory scenarios remains a separate wall-clock role.
 
 Identity `v1.1.0` currently requires Config 3. Config 4 compatibility exists on the inspected compatibility branch, without a corresponding newer tag. Consequently, adding Identity directly to queue core would currently introduce an unrelated configuration dependency and a compatibility obstacle. Applications can use `UuidFactoryInterface` and pass its string result. A shared injected PSR-20 clock supplies application timestamps; storage coordination uses the adapter's authoritative clock.
 

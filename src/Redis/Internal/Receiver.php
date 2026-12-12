@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Redis\Internal;
 
+use Componenta\Clock\Deadline;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Clock\SleeperInterface;
 use Componenta\Queue\DeliveryInterface;
 use Componenta\Queue\Exception\DeliveryLostException;
 use Componenta\Queue\Exception\DeliveryStateException;
@@ -28,8 +31,11 @@ final class Receiver implements ReceiverInterface
     private bool $polled = false;
     private ?Delivery $outstanding = null;
 
-    public function __construct(private readonly Store $store)
-    {
+    public function __construct(
+        private readonly Store $store,
+        private readonly MonotonicClockInterface $clock,
+        private readonly SleeperInterface $sleeper,
+    ) {
         // A new session always has a distinct Redis consumer identity. An old
         // delivery cannot become valid again after the entry is transferred.
         $this->consumer = 'queue:' . bin2hex(random_bytes(16));
@@ -51,21 +57,20 @@ final class Receiver implements ReceiverInterface
             return $this->poll();
         }
 
-        $startedAt = hrtime(true);
-        $budget = $waitMilliseconds * 1_000_000;
+        $deadline = Deadline::after($waitMilliseconds * 1_000_000, $this->clock);
         do {
             $delivery = $this->poll();
             if ($delivery !== null) {
                 return $delivery;
             }
 
-            $remaining = $budget - (hrtime(true) - $startedAt);
+            $remaining = $deadline->remainingNanoseconds();
             if ($remaining <= 0) {
                 return null;
             }
 
-            usleep((int) min(20_000, ceil($remaining / 1000)));
-        } while (hrtime(true) - $startedAt < $budget);
+            $this->sleeper->sleepMicroseconds((int) min(20_000, ceil($remaining / 1000)));
+        } while (!$deadline->isExpired());
 
         return null;
     }

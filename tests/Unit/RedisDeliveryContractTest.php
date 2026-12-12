@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Componenta\Clock\ManualMonotonicClock;
+use Componenta\Clock\ManualSleeper;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Clock\SleeperInterface;
 use Componenta\Queue\Codec\JsonMessageCodec;
 use Componenta\Queue\CountAccuracy;
 use Componenta\Queue\Exception\DeliveryLostException;
@@ -580,38 +584,209 @@ test('only an exact replacement refusal tuple can preserve active delivery owner
 ]);
 
 
-test('a positive receive budget does not start another poll after the current I/O consumes that budget', function (): void {
-    $executor = new QueueRedisReplySequence([
-        ['XGROUP', 'OK'],
-        ['EVAL', 0],
-        ['XAUTOCLAIM', ['0-0', [], []]],
-        ['XREADGROUP', static function (): null {
-            usleep(30_000);
+test('a failed receive clock preserves its original error and permits an explicit zero-wait poll', function (): void {
+    $failure = new RuntimeException('The monotonic source is unavailable.');
+    $clock = new class ($failure) implements MonotonicClockInterface {
+        public function __construct(private Throwable $failure)
+        {
+        }
 
-            return null;
-        }],
-        ['EVAL', 0],
-    ]);
-    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
-    expect($receiver->receive(10))->toBeNull()
-        ->and(array_column($executor->requests, 0))->toBe(['XGROUP', 'EVAL', 'XAUTOCLAIM', 'XREADGROUP']);
-    $receiver->close();
-    expect(count($executor->requests))->toBe(5);
-});
-
-test('positive receive wait returns the first confirmed delivery without a later poll', function (): void {
+        public function nowNanoseconds(): int|float
+        {
+            throw $this->failure;
+        }
+    };
     $executor = new QueueRedisReplySequence([
         ...queueDeliveryReservation(queueDeliveryFields(), 1),
         ['EVAL', 1],
         ['EVAL', 0],
     ]);
-    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
-    $delivery = $receiver->receive(1000);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock);
+
+    $observed = null;
+    try {
+        $receiver->receive(10);
+    } catch (Throwable $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBe($failure)
+        ->and($executor->requests)->toBe([]);
+
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $delivery->acknowledge();
+    $receiver->close();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(7)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class);
+});
+
+test('a failed receive sleep preserves its original error and permits an explicit zero-wait poll', function (): void {
+    $failure = new RuntimeException('The sleeper is unavailable.');
+    $clock = new class () implements MonotonicClockInterface {
+        private int $tick = 0;
+
+        public function nowNanoseconds(): int|float
+        {
+            return $this->tick++;
+        }
+    };
+    $sleeper = new class ($failure) implements SleeperInterface {
+        public function __construct(private Throwable $failure)
+        {
+        }
+
+        public function sleepMicroseconds(int $microseconds): void
+        {
+            throw $this->failure;
+        }
+    };
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', null],
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, $sleeper);
+
+    $observed = null;
+    try {
+        $receiver->receive(1);
+    } catch (Throwable $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBe($failure)
+        ->and(array_column($executor->requests, 0))->toBe(['XGROUP', 'EVAL', 'XAUTOCLAIM', 'XREADGROUP']);
+
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $delivery->acknowledge();
+    $receiver->close();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(11)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class);
+});
+
+test('a positive receive budget does not start another poll after the current I/O consumes that budget', function (): void {
+    $clock = new ManualMonotonicClock(1_000_000_000);
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', static function () use ($clock): null {
+            $clock->advance(30_000_000);
+
+            return null;
+        }],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, new ManualSleeper($clock));
+    expect($receiver->receive(10))->toBeNull()
+        ->and(array_column($executor->requests, 0))->toBe(['XGROUP', 'EVAL', 'XAUTOCLAIM', 'XREADGROUP'])
+        ->and($clock->nowNanoseconds())->toBe(1_030_000_000);
+    $receiver->close();
+    expect(count($executor->requests))->toBe(5);
+});
+
+test('a confirmed delivery returned after the polling deadline does not consult timing providers again', function (): void {
+    $manual = new ManualMonotonicClock(1_000_000_000);
+    $clock = new class ($manual) implements MonotonicClockInterface {
+        public bool $available = true;
+
+        public function __construct(private ManualMonotonicClock $clock)
+        {
+        }
+
+        public function nowNanoseconds(): int|float
+        {
+            if (!$this->available) {
+                throw new RuntimeException('The clock became unavailable after confirmation.');
+            }
+
+            return $this->clock->nowNanoseconds();
+        }
+    };
+    $sleeper = new class () implements SleeperInterface {
+        public function sleepMicroseconds(int $microseconds): void
+        {
+            throw new RuntimeException('No wait is needed after a confirmed delivery.');
+        }
+    };
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), static function () use ($manual, $clock): int {
+            $manual->advance(11_000_000);
+            $clock->available = false;
+
+            return 1;
+        }),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, $sleeper);
+    $delivery = $receiver->receive(10);
     expect($delivery)->not->toBeNull()
-        ->and(count($executor->requests))->toBe(5);
+        ->and(count($executor->requests))->toBe(5)
+        ->and($manual->nowNanoseconds())->toBe(1_011_000_000);
     $delivery->acknowledge();
     $receiver->close();
     expect(count($executor->requests))->toBe(7);
+});
+
+test('a later positive receive starts a fresh clock budget before any new Redis I/O', function (): void {
+    $manual = new ManualMonotonicClock();
+    $failure = new RuntimeException('The clock became unavailable between receives.');
+    $clock = new class ($manual, $failure) implements MonotonicClockInterface {
+        public bool $available = true;
+
+        public function __construct(private ManualMonotonicClock $clock, private Throwable $failure)
+        {
+        }
+
+        public function nowNanoseconds(): int|float
+        {
+            if (!$this->available) {
+                throw $this->failure;
+            }
+
+            return $this->clock->nowNanoseconds();
+        }
+    };
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', static function () use ($manual): null {
+            $manual->advance(10_000_000);
+
+            return null;
+        }],
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, new ManualSleeper($manual));
+    expect($receiver->receive(10))->toBeNull()
+        ->and($manual->nowNanoseconds())->toBe(10_000_000);
+    $completedPoll = $executor->requests;
+    $clock->available = false;
+
+    $observed = null;
+    try {
+        $receiver->receive(10);
+    } catch (Throwable $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBe($failure)
+        ->and($executor->requests)->toBe($completedPoll);
+
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $delivery->acknowledge();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(11);
 });
 
 test('a short positive idle receive preserves the session for a later delivery', function (): void {

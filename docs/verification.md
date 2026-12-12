@@ -888,3 +888,112 @@ Redis PHP source files still match the reviewed pin by SHA-256. No runner,
 threshold, exclusion, production dependency or public signature changed. The
 new revision's complete CI mutation result must be evaluated separately from
 these focused replays.
+
+## Shared monotonic waiting for Redis receivers — 2026-12-12
+
+The preceding revision `3a1bbec2d8860d7d7372b4fc5e39c2d84f4f1f67` passed
+[all four CI jobs](https://github.com/componenta/queue/actions/runs/48994644011).
+Its complete mutation profile detected 1,287 of 1,449 mutants (strict 88.82%),
+with 89 untested, 66 uncovered and seven timeouts. That result belongs to the
+preceding source; the historical 91-entry registry above is not relabeled.
+
+Redis receivers now compose the existing Componenta Clock capabilities instead
+of directly owning native elapsed-time and sleep calls. The optional parameters
+on `RedisQueue::receiver()` accept `MonotonicClockInterface` and `SleeperInterface`,
+with `MonotonicClock` and `NativeSleeper` defaults. Existing no-argument factory
+calls and `ReceiverInterface` remain valid. No Queue-specific clock, sleeper or
+deadline contract is introduced.
+
+Each positive receive creates a local `Deadline` before polling. Time spent in
+I/O consumes the budget; an expired empty poll cannot start another poll or an
+extra wait. Zero wait remains one bounded poll without timing-provider access.
+An already started poll may acquire a delivery after the budget: that delivery
+is returned immediately without another clock read or sleep. Redis server time
+continues to govern storage eligibility, ownership and settlement.
+
+A local timing failure propagates the same original Throwable outside the
+Redis outcome-classification boundary. It does not by itself close an idle
+receiver or reclassify confirmed Redis maintenance as indeterminate. An explicit
+later zero-wait operation remains possible. Worker's existing cleanup before
+propagating an infrastructure error is unchanged. Clock and sleeper are retained
+for the receiver session; a fresh Deadline is created inside each positive call.
+The existing duration range and bounded, upward microsecond rounding remain;
+this integration does not promise a fixed polling period or a latency speedup.
+
+### Dependency acceptance
+
+The production manifest now requires `componenta/clock:^2.1`. The development
+fixture uses exact source `3b99b84b23201e592960ef852da3a824b3e8703f`, and all
+29 installed Clock PHP source files match it. The ten source files in the
+deadline/monotonic/sleeper dependency closure are unchanged from the previously
+reviewed Clock pin `728700c39c9524abb3e13b954aab1b21bdd35151`.
+The selected Clock revision passed its
+[Quality workflow](https://github.com/componenta/clock/actions/runs/48666670704).
+Both Queue CI profiles check the exact checkout and installed Clock source,
+alongside the unchanged shared Redis pin
+`5b6419b56e24c0f20a1b9b9a358cb052ba431882` (20 matching PHP source files).
+
+Clock introduces an `ext-mbstring` platform requirement for the entire Queue
+installation. Local acceptance used its installed Symfony polyfill; CI installs
+the native extension. Redis 1.0 and Clock 2.1 remain provisional unpublished
+dependencies, so a stable Queue release still requires compatible published
+versions. Path repositories and fixture versions are confined to development
+and CI; they are not added to the production manifest.
+
+### Test-first evidence and public acceptance
+
+The original contract file passed 82 cases / 339 assertions. Two capability
+changes were implemented as separate test-first slices. Each RED was the intended
+public result mismatch: the preceding factory ignored the positional timing
+provider and returned instead of propagating its original exception.
+
+| Slice | Observed RED | Unchanged assertions after implementation |
+| --- | --- | --- |
+| Clock failure before Redis I/O | 1 failed / 1 assertion | 1 passed / 5 assertions |
+| Sleep failure after an empty poll | 1 failed / 1 assertion | Both timing-failure cases passed / 10 assertions |
+
+The first slice changed Clock/Deadline composition while retaining native sleep;
+the second connected the shared sleeper. Test-file SHA-256 stayed unchanged
+through each RED/GREEN pair: `2eaa38cf2233ac0a91a8372193658c07246c3c1c92cb091dd1cc7531d17228ba`
+for Clock, then `f87caaf3743a7ed3fe9575d7b034f1c21293ab006b611c811632dd21cb86fda4`
+for both cases. Original full-suite acceptance (465 / 5,012) was also rechecked
+after the first targeted RED on the exact preceding source and test file; it is
+not presented as an earlier run.
+
+Subsequent test-only strengthening used real `ManualMonotonicClock` and
+`ManualSleeper` for I/O exhausting the budget, removing the former real-time
+pause. A delivery confirmed after the deadline still returns and settles when
+further timing access would fail. Another case verifies that a later positive
+call samples the clock before new Redis I/O, preserves its error, and allows
+explicit zero-wait recovery. That last case does not independently prove a full
+second successful budget; fresh Deadline creation is confirmed by source review.
+These supplemental cases were already GREEN and are not claimed as bug-fix RED.
+
+| Final local acceptance | Result |
+| --- | --- |
+| Complete Queue suite, disposable Redis 7.4.2 | 468 passed / 5,030 assertions, no skips |
+| Complete Redis delivery contract file | 85 passed / 357 assertions |
+| PHPStan MAX | Passed without suppressions |
+| Coding style | No changes required in 107 files |
+| Composer manifest and installed platform requirements | Passed |
+| Basic example | Message handled and acknowledged |
+
+Runtime was PHP 8.5.13, Pest 4.7.8, PHPUnit 12.5.33 and Predis 3.8.0. The final
+test-file SHA-256 is `0d9754ff266e8e556e6b3c8c37bf5a5772b862e6278b75120b368ad7a90ab85c`.
+Receiver and factory source SHA-256 are respectively
+`c8476d829b316d739c80d0ea49ec09e0d1d95662f8f8b3fde20fc6475ec32593` and
+`b2d365eb5141ca1a5c697be2414d45ae550a497e0e06c13eed540e94982b4430`.
+
+PHP Pro 1.1.3, Pest Testing 1.4.5 and Design Software Interfaces 1.1.1 guided
+this slice. All five bundled original TDD files matched the lock at
+`f72828b1963140a33111a18bb3c4c64ebac305bc`. Independent ordinary reviews of the
+production/API/dependency changes and final public test diff found no blocker;
+no external code-review skill certification is claimed. Tests use external
+Redis/time boundaries without replacing owned Queue/Clock modules, inspecting
+private state or asserting a mandatory 20 ms sleep schedule.
+
+The new source's complete CI mutation result remains a separate acceptance
+step. Extracting timing into Clock changes the Queue mutation scope, so a score
+comparison must retain the exact numerator and denominator for each revision.
+No survivor exclusion, timeout credit, threshold or runner change is used to
+raise that score. Only the unification branch is changed; no main merge or release.

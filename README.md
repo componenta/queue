@@ -22,8 +22,11 @@ usable without a framework, database or console application.
 ## Requirements and development
 
 The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock,
-PSR-3 Log and Componenta Backoff. The production manifest requires a stable
-Backoff 1.x release from Packagist.
+PSR-3 Log and Componenta Backoff. Redis polling uses Componenta Clock, which
+also requires `ext-mbstring`. The production manifest requires a stable
+Backoff 1.x release from Packagist. On this integration branch, Redis `^1.0`
+and Clock `^2.1` are provisional unpublished dependencies; CI installs and
+compares their exact reviewed sources.
 
 ```sh
 composer update
@@ -111,6 +114,31 @@ $queue = new \Componenta\Queue\Redis\RedisQueue($executor, 'emails', $codec);
 $queue->publisher()->publish($message, delayMilliseconds: 5_000);
 $receiver = $queue->receiver();
 ```
+
+Positive receive waits use a fresh monotonic deadline for each call and include
+time spent on Redis I/O. Zero wait performs one poll without reading the local
+clock or sleeping. A poll already in progress can return a delivery after the
+budget expires; finite transport timeouts remain independently configured.
+
+The receiver factory accepts the shared `MonotonicClockInterface` and
+`SleeperInterface`. Defaults use the native monotonic clock and interruptible
+native sleep. For controlled runs, pair a manual clock with its sleeper:
+
+```php
+$clock = new \Componenta\Clock\ManualMonotonicClock();
+$receiver = $queue->receiver(
+    clock: $clock,
+    sleeper: new \Componenta\Clock\ManualSleeper($clock),
+);
+```
+
+Custom timing providers must advance a positive budget appropriately; a frozen
+clock paired with a real sleeper cannot establish elapsed time. Local clock or
+sleep failures propagate as the original error. They do not invalidate an idle
+receiver, undo confirmed Redis maintenance or classify that maintenance as an
+unknown outcome. A direct caller may recover explicitly; Worker retains its
+usual close-before-propagating infrastructure errors. Redis remains the time
+authority for publication delays and delivery ownership.
 
 Pass the receiver to the usual Queue Worker. Each destination uses one
 consumer group and the keys

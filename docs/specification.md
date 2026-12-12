@@ -151,6 +151,24 @@ Delay starts at the adapter's acceptance/scheduling linearization point under it
 
 `receive` acquires at most one delivery. Zero wait performs one bounded poll; positive wait permits waiting up to the requested polling budget, subject to separately configured finite I/O deadlines. It may return sooner. `null` means no delivery was acquired in this poll, including contention; it is not proof that the whole queue is empty. A transport failure is an exception, never `null`.
 
+The Redis profile accepts shared `MonotonicClockInterface` and `SleeperInterface`
+dependencies on `RedisQueue::receiver()`, with native defaults. Each positive
+call creates a new local deadline before its first poll. I/O consumes that
+budget. After an empty poll and after a wait, the budget is sampled again;
+once exhausted, no further poll starts. Sleep is interruptible, and conversion
+to whole microseconds rounds a positive fractional remainder upward. No exact
+polling period is promised. An already started poll may return its delivery
+after the budget expires, without another timing-provider access that could
+hide the acquired delivery. Zero wait does not access either timing provider.
+
+A local timing-provider failure is propagated as the original infrastructure
+error. It does not by itself close an idle receiver or make previously confirmed
+Redis maintenance indeterminate; callers may explicitly issue another operation.
+The Worker still closes its session before propagating infrastructure failures.
+Clock and sleeper implementations used together must provide progress for a
+positive budget. The local monotonic budget never supplies Redis eligibility,
+visibility or settlement timestamps.
+
 A receiver owns its consumption session and allows one outstanding delivery at a time in v1. Calling `receive` while its previous delivery is active is a state error. Settlement makes the slot available; a lost or indeterminate delivery terminates that session, so recovery requires a new receiver. Calls are not reentrant or fiber-safe unless a later profile explicitly says so.
 
 `close` is idempotent, cancels the consumption session, and never acknowledges unfinished work. It invalidates local delivery/lease capabilities before attempting fallible resource cleanup; durable recovery follows the adapter's lease/connection rules. A cleanup failure cannot make the local session usable again. Further `receive` calls fail with `ReceiverClosedException`. Adapters must distinguish owned sessions from borrowed physical connections and must not close an application-owned shared connection. Destructors do not silently acknowledge work and cannot be required for correctness.

@@ -34,6 +34,12 @@ jobs:
           ref: 5b6419b56e24c0f20a1b9b9a358cb052ba431882
           path: .integration-redis
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/clock
+          ref: 3b99b84b23201e592960ef852da3a824b3e8703f
+          path: .integration-clock
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5.13'
@@ -41,13 +47,16 @@ jobs:
           coverage: pcov
           tools: composer:v2
       - run: composer validate --strict
-      - name: Configure exact unpublished Redis dependency
+      - name: Configure exact unpublished Redis and Clock dependencies
         run: |
           set -euo pipefail
           test "$(git -C .integration-redis rev-parse HEAD)" = "5b6419b56e24c0f20a1b9b9a358cb052ba431882"
+          test "$(git -C .integration-clock rev-parse HEAD)" = "3b99b84b23201e592960ef852da3a824b3e8703f"
           composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
+          composer config --json repositories.unified-clock '{"type":"path","url":".integration-clock","options":{"symlink":false,"versions":{"componenta/clock":"2.1.0"}}}'
           composer update --no-interaction --prefer-dist --no-progress
           diff -qr .integration-redis/src vendor/componenta/redis/src
+          diff -qr .integration-clock/src vendor/componenta/clock/src
           composer check-platform-reqs
       - run: composer check
       - run: php examples/basic.php
@@ -84,6 +93,12 @@ jobs:
           ref: 5b6419b56e24c0f20a1b9b9a358cb052ba431882
           path: .integration-redis
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/clock
+          ref: 3b99b84b23201e592960ef852da3a824b3e8703f
+          path: .integration-clock
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5.13'
@@ -95,9 +110,12 @@ jobs:
           set -euo pipefail
           test "$(git -C .integration-queue-baseline rev-parse HEAD)" = "719b8107c11d143d731a18cecdee480e43ab9b01"
           test "$(git -C .integration-redis rev-parse HEAD)" = "5b6419b56e24c0f20a1b9b9a358cb052ba431882"
+          test "$(git -C .integration-clock rev-parse HEAD)" = "3b99b84b23201e592960ef852da3a824b3e8703f"
           composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
+          composer config --json repositories.unified-clock '{"type":"path","url":".integration-clock","options":{"symlink":false,"versions":{"componenta/clock":"2.1.0"}}}'
           composer install --prefer-dist --no-interaction
           diff -qr .integration-redis/src vendor/componenta/redis/src
+          diff -qr .integration-clock/src vendor/componenta/clock/src
           php -v
           composer show predis/predis
           docker exec ${{ job.services.redis.id }} redis-server --version
