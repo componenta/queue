@@ -691,6 +691,55 @@ test('a positive receive budget does not start another poll after the current I/
     expect(count($executor->requests))->toBe(5);
 });
 
+test('positive receive pauses do not exceed the rounded remaining budget', function (int $remainingNanoseconds): void {
+    $clock = new ManualMonotonicClock();
+    $sleeper = new class (new ManualSleeper($clock)) implements SleeperInterface {
+        public array $requestedMicroseconds = [];
+
+        public function __construct(private ManualSleeper $delegate)
+        {
+        }
+
+        public function sleepMicroseconds(int $microseconds): void
+        {
+            $this->requestedMicroseconds[] = $microseconds;
+            $this->delegate->sleepMicroseconds($microseconds);
+        }
+    };
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', static function () use ($clock, $remainingNanoseconds): null {
+            $clock->advance(1_000_000 - $remainingNanoseconds);
+
+            return null;
+        }],
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, $sleeper);
+
+    try {
+        $delivery = $receiver->receive(1) ?? $receiver->receive();
+        expect($delivery)->not->toBeNull();
+        $delivery->acknowledge();
+    } finally {
+        $receiver->close();
+    }
+
+    // Early return and sleep(0) are permitted; bound only positive pauses.
+    $positivePauses = array_filter(
+        $sleeper->requestedMicroseconds,
+        static fn (int $microseconds): bool => $microseconds > 0,
+    );
+    expect($positivePauses)->each->toBe(1);
+})->with([
+    '499 ns remaining after empty I/O' => [499],
+    '1000 ns remaining after empty I/O' => [1000],
+]);
+
 test('a confirmed delivery returned after the polling deadline does not consult timing providers again', function (): void {
     $manual = new ManualMonotonicClock(1_000_000_000);
     $clock = new class ($manual) implements MonotonicClockInterface {

@@ -997,3 +997,64 @@ step. Extracting timing into Clock changes the Queue mutation scope, so a score
 comparison must retain the exact numerator and denominator for each revision.
 No survivor exclusion, timeout credit, threshold or runner change is used to
 raise that score. Only the unification branch is changed; no main merge or release.
+
+## Positive receive-pause bounds — 2026-12-12
+
+Clock integration `60658b0e84f2af34e64aaaa84ee2c160094ec937` passed
+[all four CI jobs](https://github.com/componenta/queue/actions/runs/49028004168).
+Each Redis 6.2/7.4/8.4 job passed 468 tests / 5,030 assertions with no skips and
+99.0% line coverage. Full mutation scope was 1,287 detected, 82 untested,
+66 uncovered and seven timeouts out of 1,442: strict 89.25%, versus Pest's
+89.74% including timeouts. The preceding 1,287/1,449 result has a different
+source scope; extracting timing responsibilities did not itself add detections.
+The paired migration benchmark also passed without establishing a stable
+latency improvement.
+
+This test-only follow-up exercises the now-public timing capabilities with
+literal remaining budgets of 499 ns and 1,000 ns after empty Redis I/O. Any
+requested positive integer pause must fit the remaining budget rounded to
+whole microseconds, so in these two cases its upper bound is exactly 1 µs.
+The external Sleeper recorder delegates to the real `ManualSleeper` and
+`ManualMonotonicClock`. A subsequent ready delivery permits explicit zero-wait
+recovery and settlement. Assertions run after cleanup, outside the external
+callbacks. No number of sleeps/polls, fixed 20 ms period or mandatory full
+waiting duration is asserted.
+
+Independent review rejected an initially passing stricter prototype. Its
+1,001 ns → exactly 2 µs row would reject a permitted shorter polling policy;
+its check of every call also prohibited the shared Sleeper's valid zero no-op.
+The accepted oracle instead considers only positive requests for the two
+sub-microsecond/exact-microsecond boundaries. Empty positive requests and
+zero no-ops remain valid. Expectations were corrected to match the public
+contract while production was already GREEN; this is not a bug-fix RED/GREEN.
+
+The pre-change contract file passed 85 tests / 357 assertions. The accepted
+targeted cases pass 2 / 4, and the complete file passes 87 / 361. Final test
+SHA-256 is `75f56878983e1a34c78283cb066c3ca6861816b074f5581349400bf560e2ac62`.
+Receiver/factory sources and all dependencies are unchanged from `60658b0`.
+The revised oracle does not establish that `ceil → floor`, `ceil → round` or
+the divisor `1000 → 1001` is an externally distinguishable contract violation;
+those entries must not be reclassified as detected or proved equivalent by
+this test.
+
+| Isolated sensitivity/control variant | Observed result with the same final test bytes |
+| --- | --- |
+| `a3cffd33b7ac6576`, division replaced with multiplication | Both rows fail the intended assertion: requested 20,000 µs instead of the permitted 1 µs |
+| `b09c5278f37b782f`, divisor 1000 replaced with 999 | Exact-microsecond row fails: requested 2 µs instead of 1 µs; the other row passes |
+| Extra zero no-op before the positive sleep | Both rows pass, 4 assertions |
+| Shorter internal pacing cap of 1 µs | Both rows pass, 4 assertions |
+
+The two fault variants reproduce the exact operator changes in the preceding
+full CI log. Each was run separately with a 20-second process limit; none timed
+out and no runner error was mistaken for a detection. The Receiver was restored
+byte-for-byte after every variant and in final cleanup. Its source hash and the
+test hash were checked throughout. Allowed controls verify that the new oracle
+accepts those alternatives; they are not mutation detections or a proof over all
+possible implementations. Focused replay results are not added manually to the
+official full-run numerator.
+
+After restoration, the complete `composer check` passed on PHP 8.5.13 and
+disposable Redis 7.4.2: **470 tests / 5,034 assertions**, no skips, PHPStan MAX
+without errors and zero style changes required in 107 files. No production,
+dependency, runner or threshold change accompanies this test-only slice. Its
+published CI and full mutation result must be evaluated on the new revision.
