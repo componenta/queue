@@ -345,6 +345,46 @@ final class RedisQueueTest extends TestCase
         $receiver->close();
     }
 
+    public function testFailedAutomaticFailureCaptureClosesTheUnexposedDeliverySession(): void
+    {
+        $queue = $this->queue(maxDeliveries: 1);
+        $queue->publisher()->publish($this->message());
+        $original = $queue->receiver();
+        self::assertNotNull($original->receive());
+        $original->close();
+        $this->expirePending();
+
+        // The failure destination is unavailable; the source entry must remain pending.
+        $this->command('SET', $this->failed, 'unavailable failure destination');
+        $receiver = $queue->receiver();
+        try {
+            $receiver->receive();
+            self::fail('Failed automatic settlement must not be reported as an idle poll.');
+        } catch (IndeterminateOperationException $error) {
+            self::assertInstanceOf(TransportException::class, $error->getPrevious());
+            self::assertSame(OperationOutcome::NotApplied, $error->getPrevious()->outcome);
+        }
+
+        $count = count($this->requests);
+        try {
+            $receiver->receive();
+            self::fail('The unexposed delivery must not leave the receiver usable.');
+        } catch (ReceiverClosedException) {
+            self::assertCount($count, $this->requests);
+        }
+        $receiver->close();
+
+        self::assertSame(1, $this->command('XLEN', $this->stream));
+        self::assertCount(1, $this->command('XPENDING', $this->stream, 'componenta-queue', '-', '+', 1));
+        $this->command('DEL', $this->failed);
+        $this->expirePending();
+        $recovery = $queue->receiver();
+        self::assertNull($recovery->receive());
+        self::assertSame(0, $this->command('XLEN', $this->stream));
+        self::assertSame('delivery_limit', $this->failedFields()['reason']);
+        $recovery->close();
+    }
+
     private function queue(int $maxDeliveries = 20): RedisQueue
     {
         $beforeDispatch = function (string $command, RedisOperationEffect $effect, array $keys): void {
