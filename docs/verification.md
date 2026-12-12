@@ -578,3 +578,9 @@ The paired migration benchmark job passed; no production optimization was
 made in this slice. Comparative performance work is still open for Lock
 and Queue. The unification branch only was changed; no main merge or
 release performed.
+
+## Shared keyspace optimization integration — 2026-12-12
+
+Both CI dependency fixtures now pin `componenta/redis` at `5b6419b56e24c0f20a1b9b9a358cb052ba431882` on its unification branch. The shared immutable keyspace computes its prefix once. Queue source, stored key bytes, Streams/settlement behavior and production Composer constraints are unchanged. Queue constructs its stored keys at initialization, so this change does not by itself imply faster publish/receive/ack operations.
+
+Local candidate acceptance at consumer `4797c5d`: PHP 8.5.13, Predis 3.8.0 and disposable Redis 7.4.2; 452 tests / 4,931 assertions, no skips, PHPStan MAX, style, basic example and platform requirements passed. Every installed Redis source file matched the candidate by SHA-256, including RedisKeyspace `3583f87d162d9fcda627659bd6f2802a9e0b486bd117c31abc89cba5568f7c07`. Redis 6.2/8.4 and consumer mutation acceptance remain in existing CI; the shared package's own mutation score is not a Queue score. No main merge or release.

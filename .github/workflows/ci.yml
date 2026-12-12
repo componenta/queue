@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: componenta/redis
-          ref: a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2
+          ref: 5b6419b56e24c0f20a1b9b9a358cb052ba431882
           path: .integration-redis
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -44,7 +44,7 @@ jobs:
       - name: Configure exact unpublished Redis dependency
         run: |
           set -euo pipefail
-          test "$(git -C .integration-redis rev-parse HEAD)" = "a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2"
+          test "$(git -C .integration-redis rev-parse HEAD)" = "5b6419b56e24c0f20a1b9b9a358cb052ba431882"
           composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
           composer update --no-interaction --prefer-dist --no-progress
           diff -qr .integration-redis/src vendor/componenta/redis/src
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: componenta/redis
-          ref: a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2
+          ref: 5b6419b56e24c0f20a1b9b9a358cb052ba431882
           path: .integration-redis
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C .integration-queue-baseline rev-parse HEAD)" = "719b8107c11d143d731a18cecdee480e43ab9b01"
-          test "$(git -C .integration-redis rev-parse HEAD)" = "a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2"
+          test "$(git -C .integration-redis rev-parse HEAD)" = "5b6419b56e24c0f20a1b9b9a358cb052ba431882"
           composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
           composer install --prefer-dist --no-interaction
           diff -qr .integration-redis/src vendor/componenta/redis/src
