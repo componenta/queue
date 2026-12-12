@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Redis\Internal;
 
-use Closure;
-use Throwable;
+use Componenta\Redis\Exception\RedisExecutionException;
+use Componenta\Redis\RedisExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
 
 /** @internal Reads and reclaims deliveries for one Redis Queue receiver. */
 final readonly class Streams
@@ -34,9 +37,9 @@ end
 return #due
 LUA;
 
-    /** @param Closure(string, (string|int|float)...): mixed $command */
     public function __construct(
-        private Closure $command,
+        private RedisExecutorInterface $executor,
+        private RedisScriptExecutorInterface $scripts,
         private string $stream,
         private string $group,
         private string $consumer,
@@ -46,9 +49,14 @@ LUA;
     public function ensureConsumerGroup(): void
     {
         try {
-            ($this->command)('XGROUP', 'CREATE', $this->stream, $this->group, '0', 'MKSTREAM');
-        } catch (Throwable $error) {
-            if (!str_contains($error->getMessage(), 'BUSYGROUP')) {
+            $this->executor->execute(
+                'XGROUP',
+                ['CREATE', $this->stream, $this->group, '0', 'MKSTREAM'],
+                RedisOperationEffect::MayMutate,
+                [$this->stream],
+            );
+        } catch (RedisExecutionException $error) {
+            if ($error->serverErrorCode !== 'BUSYGROUP') {
                 throw $error;
             }
         }
@@ -62,7 +70,12 @@ LUA;
      */
     public function promote(string $delayed, int $limit, array $fields): void
     {
-        ($this->command)('EVAL', self::PROMOTE_SCRIPT, 2, $delayed, $this->stream, $limit, ...$fields);
+        $this->scripts->executeScript(
+            new RedisScript(self::PROMOTE_SCRIPT),
+            [$delayed, $this->stream],
+            [(string) $limit, ...$fields],
+            RedisOperationEffect::MayMutate,
+        );
     }
 
     /**
@@ -73,15 +86,11 @@ LUA;
      */
     public function claim(int $idleMilliseconds, string $cursor): array
     {
-        $response = ($this->command)(
+        $response = $this->executor->execute(
             'XAUTOCLAIM',
-            $this->stream,
-            $this->group,
-            $this->consumer,
-            $idleMilliseconds,
-            $cursor,
-            'COUNT',
-            1,
+            [$this->stream, $this->group, $this->consumer, (string) $idleMilliseconds, $cursor, 'COUNT', '1'],
+            RedisOperationEffect::MayMutate,
+            [$this->stream],
         );
 
         $entries = is_array($response) ? ($response[1] ?? []) : [];
@@ -99,7 +108,12 @@ LUA;
     /** @return ?array{id: string, fields: array<string, string>} */
     public function read(): ?array
     {
-        $response = ($this->command)('XREADGROUP', 'GROUP', $this->group, $this->consumer, 'COUNT', 1, 'STREAMS', $this->stream, '>');
+        $response = $this->executor->execute(
+            'XREADGROUP',
+            ['GROUP', $this->group, $this->consumer, 'COUNT', '1', 'STREAMS', $this->stream, '>'],
+            RedisOperationEffect::MayMutate,
+            [$this->stream],
+        );
 
         if (is_array($response)) {
             foreach ($response as $stream) {

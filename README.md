@@ -95,23 +95,19 @@ causes in `ProcessingException`, including an additional close failure.
 ## Redis Streams
 
 Use `Componenta\Queue\Redis\RedisQueue` to publish and consume Queue messages on
-Redis 6.2 or newer. The constructor accepts a raw Redis command executor. It
-must return successful RESP replies and throw when the server or connection
-reports an error. This example uses Predis, which the application installs
-when it selects this backend. Supply the Queue codec and the message to send.
+Redis 6.2 or newer. The constructor accepts the shared
+`Componenta\Redis\RedisExecutorInterface` from `componenta/redis`. Install
+Predis 3.8+ for the optional standalone RESP2 transport.
 
 ```php
-$client = new \Predis\Client('redis://127.0.0.1:6379');
-$command = static function (string $name, string|int|float ...$arguments) use ($client): mixed {
-    $reply = $client->executeRaw([$name, ...array_map(strval(...), $arguments)], $error);
-    if ($error) {
-        throw new \Predis\Response\ServerException((string) $reply);
-    }
+$executor = new \Componenta\Redis\Transport\PredisExecutor([
+    'host' => '127.0.0.1',
+    'port' => 6379,
+    'timeout' => 1.0,
+    'read_write_timeout' => 1.0,
+]);
 
-    return $reply;
-};
-
-$queue = new \Componenta\Queue\Redis\RedisQueue($command, 'emails', $codec);
+$queue = new \Componenta\Queue\Redis\RedisQueue($executor, 'emails', $codec);
 $queue->publisher()->publish($message, delayMilliseconds: 5_000);
 $receiver = $queue->receiver();
 ```
@@ -121,7 +117,7 @@ consumer group and the keys
 `componenta:queue:{emails}:v1:stream`,
 `componenta:queue:{emails}:v1:delayed` and
 `componenta:queue:{emails}:v1:failed`. The shared hash tag supports executors
-that route both stream commands and scripts to the same Redis Cluster slot.
+that route both stream commands and scripts to the same Redis Cluster slot. The included PredisExecutor is a standalone transport; it does not route Cluster commands. Routing keys and operation effects are explicit. Close the owned executor after all queue work finishes.
 Use Redis persistence and retention settings appropriate for your workload.
 Acceptance means confirmation from Redis. Repeated publication of the same
 message ID can produce multiple deliveries.

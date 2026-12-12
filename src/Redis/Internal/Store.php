@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Redis\Internal;
 
-use Closure;
 use Componenta\Queue\CountAccuracy;
 use Componenta\Queue\DeliveryMetadata;
 use Componenta\Queue\Exception\DeliveryLostException;
@@ -16,6 +15,12 @@ use Componenta\Queue\Headers;
 use Componenta\Queue\Message;
 use Componenta\Queue\MessageCodecInterface;
 use Componenta\Queue\RawMessage;
+use Componenta\Redis\Exception\RedisNotExecutedException;
+use Componenta\Redis\RedisExecutorInterface;
+use Componenta\Redis\RedisKeyspace;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutor;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Throwable;
@@ -89,20 +94,21 @@ LUA;
     private string $streamKey;
     private string $delayedKey;
     private string $failedKey;
+    private RedisScriptExecutor $scripts;
 
-    /** @param Closure(string, (string|int|float)...): mixed $command */
     public function __construct(
-        private Closure $command,
+        private RedisExecutorInterface $executor,
         private string $name,
         private MessageCodecInterface $codec,
-        string $key,
+        RedisKeyspace $keyspace,
         public int $visibilityTimeoutMilliseconds,
         private int $delayedBatchSize,
         public int $maxDeliveries,
     ) {
-        $this->streamKey = $key . ':stream';
-        $this->delayedKey = $key . ':delayed';
-        $this->failedKey = $key . ':failed';
+        $this->streamKey = $keyspace->key('v1:stream');
+        $this->delayedKey = $keyspace->key('v1:delayed');
+        $this->failedKey = $keyspace->key('v1:failed');
+        $this->scripts = new RedisScriptExecutor($executor);
     }
 
     public static function validateDuration(int $milliseconds): void
@@ -114,13 +120,20 @@ LUA;
 
     public function streams(string $consumer): Streams
     {
-        return new Streams($this->command, $this->streamKey, self::GROUP, $consumer);
+        return new Streams($this->executor, $this->scripts, $this->streamKey, self::GROUP, $consumer);
     }
 
     public function releaseConsumer(string $consumer): void
     {
         try {
-            ($this->command)('EVAL', self::RELEASE_CONSUMER, 1, $this->streamKey, self::GROUP, $consumer);
+            $this->scripts->executeScript(
+                new RedisScript(self::RELEASE_CONSUMER),
+                [$this->streamKey],
+                [self::GROUP, $consumer],
+                RedisOperationEffect::MayMutate,
+            );
+        } catch (RedisNotExecutedException $error) {
+            throw new TransportException('Redis consumer cleanup was not executed.', previous: $error);
         } catch (Throwable $error) {
             throw new IndeterminateOperationException('Redis consumer cleanup was not confirmed.', $error);
         }
@@ -140,13 +153,25 @@ LUA;
 
         try {
             if ($member === null) {
-                $id = ($this->command)('XADD', $this->streamKey, '*', ...self::fieldArguments($fields));
+                $id = $this->executor->execute(
+                    'XADD',
+                    [$this->streamKey, '*', ...self::fieldArguments($fields)],
+                    RedisOperationEffect::MayMutate,
+                    [$this->streamKey],
+                );
                 if (is_string($id) || is_int($id)) {
                     return;
                 }
-            } elseif (($this->command)('EVAL', self::SCHEDULE, 1, $this->delayedKey, $delay, $member) === 1) {
+            } elseif ($this->scripts->executeScript(
+                new RedisScript(self::SCHEDULE),
+                [$this->delayedKey],
+                [(string) $delay, $member],
+                RedisOperationEffect::MayMutate,
+            ) === 1) {
                 return;
             }
+        } catch (RedisNotExecutedException $error) {
+            throw new TransportException('Redis queue publication was not executed.', previous: $error);
         } catch (Throwable $error) {
             throw new IndeterminateOperationException('Redis queue publication was not confirmed.', $error);
         }
@@ -171,15 +196,11 @@ LUA;
      */
     public function snapshot(array $entry, string $consumer): ?array
     {
-        $nativeCount = ($this->command)(
-            'EVAL',
-            self::DELIVERY_COUNT,
-            1,
-            $this->streamKey,
-            self::GROUP,
-            $entry['id'],
-            $consumer,
-            $this->visibilityTimeoutMilliseconds,
+        $nativeCount = $this->scripts->executeScript(
+            new RedisScript(self::DELIVERY_COUNT),
+            [$this->streamKey],
+            [self::GROUP, $entry['id'], $consumer, (string) $this->visibilityTimeoutMilliseconds],
+            RedisOperationEffect::ReadOnly,
         );
 
         if ($nativeCount === 0) {
@@ -237,7 +258,7 @@ LUA;
                 $arguments = ['append', ...self::fieldArguments($fields)];
             } else {
                 $target = $this->delayedKey;
-                $arguments = ['delay', $delay, self::delayedMember($fields)];
+                $arguments = ['delay', (string) $delay, self::delayedMember($fields)];
             }
         } elseif ($failure !== null) {
             $target = $this->failedKey;
@@ -252,18 +273,17 @@ LUA;
         }
 
         try {
-            $result = ($this->command)(
-                'EVAL',
-                self::SETTLE,
-                2,
-                $this->streamKey,
-                $target,
-                self::GROUP,
-                $entry['id'],
-                $consumer,
-                $this->visibilityTimeoutMilliseconds,
-                ...$arguments,
+            $result = $this->scripts->executeScript(
+                new RedisScript(self::SETTLE),
+                [$this->streamKey, $target],
+                [
+                    self::GROUP, $entry['id'], $consumer,
+                    (string) $this->visibilityTimeoutMilliseconds, ...$arguments,
+                ],
+                RedisOperationEffect::MayMutate,
             );
+        } catch (RedisNotExecutedException $error) {
+            throw new TransportException('Redis queue settlement was not executed.', previous: $error);
         } catch (Throwable $error) {
             // A Redis script error does not roll back preceding writes.
             throw new IndeterminateOperationException('Redis queue settlement was not confirmed.', $error);

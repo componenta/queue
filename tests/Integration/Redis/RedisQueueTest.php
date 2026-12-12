@@ -19,6 +19,10 @@ use Componenta\Queue\MessageLimits;
 use Componenta\Queue\MessageType;
 use Componenta\Queue\OperationOutcome;
 use Componenta\Queue\Redis\RedisQueue;
+use Componenta\Redis\RedisExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\Transport\PredisExecutor;
+use Closure;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Predis\Response\ServerException;
@@ -27,6 +31,7 @@ use RuntimeException;
 final class RedisQueueTest extends TestCase
 {
     private Client $client;
+    private PredisExecutor $executor;
     private string $name;
     private string $stream;
     private string $delayed;
@@ -43,12 +48,14 @@ final class RedisQueueTest extends TestCase
         self::assertMatchesRegularExpression('/\A[1-9]\d{0,4}\z/', $port);
         self::assertLessThanOrEqual(65535, (int) $port);
 
-        $this->client = new Client([
+        $parameters = [
             'host' => '127.0.0.1',
             'port' => (int) $port,
             'timeout' => 2,
             'read_write_timeout' => 2,
-        ]);
+        ];
+        $this->client = new Client($parameters);
+        $this->executor = new PredisExecutor($parameters);
         $this->name = 'redis-test-' . bin2hex(random_bytes(8));
         $key = 'componenta:queue:{' . $this->name . '}:v1';
         $this->stream = $key . ':stream';
@@ -59,8 +66,17 @@ final class RedisQueueTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (isset($this->stream)) {
-            $this->command('DEL', $this->stream, $this->delayed, $this->failed);
+        try {
+            if (isset($this->stream)) {
+                $this->command('DEL', $this->stream, $this->delayed, $this->failed);
+            }
+        } finally {
+            if (isset($this->executor)) {
+                $this->executor->close();
+            }
+            if (isset($this->client)) {
+                $this->client->disconnect();
+            }
         }
     }
 
@@ -232,8 +248,32 @@ final class RedisQueueTest extends TestCase
 
     private function queue(int $maxDeliveries = 20): RedisQueue
     {
+        $afterReply = function (string $command): void {
+            if ($command === 'EVAL' && $this->loseReply) {
+                $this->loseReply = false;
+                throw new RuntimeException('The response was lost.');
+            }
+        };
+        $executor = new class ($this->executor, $afterReply) implements RedisExecutorInterface {
+            public function __construct(private RedisExecutorInterface $inner, private Closure $afterReply)
+            {
+            }
+
+            public function execute(
+                string $command,
+                array $arguments,
+                RedisOperationEffect $effect,
+                array $keys = [],
+            ): string|int|array|null {
+                $reply = $this->inner->execute($command, $arguments, $effect, $keys);
+                ($this->afterReply)($command);
+
+                return $reply;
+            }
+        };
+
         return new RedisQueue(
-            $this->command(...),
+            $executor,
             $this->name,
             $this->codec,
             visibilityTimeoutMilliseconds: 60_000,
@@ -290,10 +330,6 @@ final class RedisQueueTest extends TestCase
         $result = $this->client->executeRaw([$name, ...array_map(strval(...), $arguments)], $error);
         if ($error) {
             throw new ServerException((string) $result);
-        }
-        if ($name === 'EVAL' && $this->loseReply) {
-            $this->loseReply = false;
-            throw new RuntimeException('The response was lost.');
         }
 
         return $result;

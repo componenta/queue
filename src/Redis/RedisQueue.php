@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Redis;
 
-use Closure;
 use Componenta\Queue\MessageCodecInterface;
 use Componenta\Queue\PublisherInterface;
 use Componenta\Queue\ReceiverInterface;
 use Componenta\Queue\Redis\Internal\Publisher;
 use Componenta\Queue\Redis\Internal\Receiver;
 use Componenta\Queue\Redis\Internal\Store;
+use Componenta\Redis\RedisExecutorInterface;
+use Componenta\Redis\RedisKeyspace;
 use InvalidArgumentException;
 
 /** An independent Queue destination backed by Redis Streams and a delayed set. */
@@ -18,11 +19,8 @@ final readonly class RedisQueue
 {
     private Store $store;
 
-    /**
-     * @param Closure(string, (string|int|float)...): mixed $command Executes raw Redis commands.
-     */
     public function __construct(
-        Closure $command,
+        RedisExecutorInterface $executor,
         string $name,
         MessageCodecInterface $codec,
         string $prefix = 'componenta:queue',
@@ -44,10 +42,10 @@ final readonly class RedisQueue
         }
 
         $this->store = new Store(
-            $command,
+            $executor,
             $name,
             $codec,
-            $prefix . ':{' . $name . '}:v1',
+            new RedisKeyspace($prefix, $name),
             $visibilityTimeoutMilliseconds,
             $delayedBatchSize,
             $maxDeliveries,

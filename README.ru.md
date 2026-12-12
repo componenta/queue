@@ -86,7 +86,7 @@ PostgreSQL-адаптер выполняет переходы состояния
 
 `Componenta\Queue\Redis\RedisQueue` предоставляет обычные `publisher()` и
 `receiver()` для одного назначения на Redis 6.2 или новее. Передайте исполнителя
-сырых команд Redis и кодек Queue. Пример настройки приведён в
+`Componenta\Redis\RedisExecutorInterface` из общего пакета `componenta/redis` и кодек Queue. Пример настройки приведён в
 [английском README](README.md#redis-streams).
 
 Публикация и повтор используют часы Redis и задержку в миллисекундах.
