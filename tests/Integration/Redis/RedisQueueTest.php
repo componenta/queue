@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Tests\Integration\Redis;
 
+use Componenta\Clock\MonotonicClock;
 use Componenta\Queue\Codec\JsonMessageCodec;
 use Componenta\Queue\CountAccuracy;
 use Componenta\Queue\Exception\DeliveryLostException;
@@ -123,6 +124,25 @@ final class RedisQueueTest extends TestCase
         self::assertSame(1, $retry->metadata()->retryCount);
         self::assertSame(2, $retry->metadata()->deliveryCount);
         $retry->acknowledge();
+    }
+
+    public function testEmptyReceiverWaitsForItsPositiveTimeout(): void
+    {
+        $receiver = $this->queue()->receiver();
+        $clock = new MonotonicClock();
+        $waitMilliseconds = 25;
+
+        try {
+            self::assertNull($receiver->receive(0));
+            $started = $clock->nowNanoseconds();
+            self::assertNull($receiver->receive($waitMilliseconds));
+            self::assertGreaterThanOrEqual(
+                $waitMilliseconds * 1_000_000,
+                $clock->nowNanoseconds() - $started,
+            );
+        } finally {
+            $receiver->close();
+        }
     }
 
     public function testWaitingReceiverPromotesWorkThatBecomesDue(): void
