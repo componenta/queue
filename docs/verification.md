@@ -645,3 +645,54 @@ equivalent is made. The PHP Pro, PHP Pest Testing, bundled TDD and Design
 Software Interfaces workflows were applied; the five locked TDD files passed
 the offline integrity check. Ordinary independent review found no blocker in
 the two added scenarios.
+
+## Preserve shared Redis pre-dispatch refusal — 2026-12-12
+
+Both shared Redis execution interfaces guarantee that `InvalidArgumentException`
+is raised before dispatch. Queue's direct publication, settlement and cleanup
+boundaries caught it as an arbitrary transport failure, incorrectly reporting
+`OperationOutcome::Indeterminate`. In a caller-owned delivery, a refused
+settlement also invalidated the delivery and receiver despite guaranteed
+non-execution.
+
+The three direct execution catch blocks in the Redis Store now translate this
+declared failure exactly like `RedisNotExecutedException`: `TransportException`,
+`OperationOutcome::NotApplied`, and the original cause. Existing local
+duration/message validation retains its own behavior. Broader receive and
+snapshot failure handling is unchanged because reservation may already have
+occurred before those failures.
+
+Seven public regressions cover immediate/delayed publication; acknowledgement,
+immediate/delayed retry and failure capture; and consumer cleanup. They assert
+the classified outcome and original cause outside callbacks. Publication and
+caller-owned settlement perform no automatic repeat and allow a subsequent
+explicit attempt. A failed cleanup still leaves the receiver closed and is
+not replayed by another close.
+
+| Local evidence | Result |
+| --- | --- |
+| RED on the preceding production source | 7 failed, 114 passed / 407 assertions; every failure was Indeterminate instead of NotApplied |
+| GREEN after exactly three catch corrections | 121 passed / 440 assertions; both test-file hashes unchanged between RED and GREEN |
+| Complete suite with disposable Redis 7.4.2 | 461 passed / 4,990 assertions, no skips |
+| PHPStan MAX, style, platform requirements, basic example | Passed |
+
+Runtime: PHP 8.5.13, Predis 3.8.0 and the unchanged exact shared Redis source
+at `5b6419b`. The transport double remains only at the approved external
+Redis execution boundary; the script bridge, Queue and delivery are real.
+Lua, stored fields and wire formats are unchanged. The earlier mutation
+percentages remain attached to their own revisions until the new complete
+CI matrix is observed. No exclusions, runner timeouts or quality thresholds
+were changed.
+
+### Independent time-contract check
+
+A separate deterministic public-API check on preceding revision `2bcf491`
+used 1,238 timestamp/delay inputs and 4,870 publish/retry/renew/redrive
+scenarios. A Python arbitrary-precision integer oracle computed seconds and
+microseconds independently of Queue. Cases include negative Unix epochs,
+the 1970 transition, native integer boundaries, values around plus/minus
+2^53 and one-microsecond-before/exact-deadline observations. All results
+matched. The 244 overflowing transitions were rejected while preserving
+active or recoverable state. This supplementary check found no new temporal
+regression and does not change the official mutation score; no private
+state inspection or replacement of owned modules was used.

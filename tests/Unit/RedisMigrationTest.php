@@ -132,6 +132,42 @@ test('queue distinguishes proven non-execution from uncertain publication', func
     'indeterminate' => [new RedisIndeterminateException('Reply lost.'), OperationOutcome::Indeterminate],
 ]);
 
+test('publication preserves pre-dispatch validation refusal and permits only an explicit retry', function (int $delay): void {
+    $failure = new InvalidArgumentException('Local Redis validation rejected the request before dispatch.');
+    $executor = new class ($failure) implements RedisExecutorInterface {
+        public array $commands = [];
+
+        public function __construct(private InvalidArgumentException $failure)
+        {
+        }
+
+        public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
+        {
+            $this->commands[] = $command;
+            if (count($this->commands) === 1) {
+                throw $this->failure;
+            }
+
+            return $command === 'XADD' ? '1-0' : 1;
+        }
+    };
+    $publisher = (new RedisQueue($executor, 'emails', redisMigrationCodec()))->publisher();
+    $observed = null;
+    try {
+        $publisher->publish(redisMigrationMessage(), $delay);
+    } catch (TransportException $error) {
+        $observed = $error;
+    }
+    $command = $delay === 0 ? 'XADD' : 'EVAL';
+    expect($observed)->toBeInstanceOf(TransportException::class)
+        ->and($observed->outcome)->toBe(OperationOutcome::NotApplied)
+        ->and($observed->getPrevious())->toBe($failure)
+        ->and($executor->commands)->toBe([$command]);
+
+    $publisher->publish(redisMigrationMessage(), $delay);
+    expect($executor->commands)->toBe([$command, $command]);
+})->with(['immediate' => [0], 'delayed' => [1]]);
+
 
 /** Stand-in for the shared external Redis execution boundary. */
 function queueValidationExecutor(): RedisExecutorInterface

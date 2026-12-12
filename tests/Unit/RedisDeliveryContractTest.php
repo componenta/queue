@@ -279,6 +279,7 @@ test('consumer cleanup failure retains its cause and cannot revive or replay a c
 })->with([
     [new RedisNotExecutedException('Not sent.'), OperationOutcome::NotApplied],
     [new RedisIndeterminateException('Lost reply.'), OperationOutcome::Indeterminate],
+    'local pre-dispatch validation' => [new InvalidArgumentException('Local validation rejected cleanup before dispatch.'), OperationOutcome::NotApplied],
 ]);
 
 test('closing a receiver before its first poll never dispatches cleanup', function (): void {
@@ -419,6 +420,42 @@ test('a definite replacement refusal keeps a caller-owned delivery active until 
     $receiver->close();
     expect(count($executor->requests))->toBe(8);
 });
+
+test('pre-dispatch settlement validation preserves caller ownership for an explicit next attempt', function (string $operation): void {
+    $failure = new InvalidArgumentException('Local Redis validation rejected settlement before dispatch.');
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', $failure],
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $settle = match ($operation) {
+        'acknowledge' => fn () => $delivery->acknowledge(),
+        'immediate retry' => fn () => $delivery->retry(0),
+        'delayed retry' => fn () => $delivery->retry(1),
+        'fail' => fn () => $delivery->fail(new FailureDetails(FailureReason::Rejected)),
+    };
+    $observed = null;
+    try {
+        $settle();
+    } catch (TransportException $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBeInstanceOf(TransportException::class)
+        ->and($observed->outcome)->toBe(OperationOutcome::NotApplied)
+        ->and($observed->getPrevious())->toBe($failure)
+        ->and(count($executor->requests))->toBe(6)
+        ->and(fn () => $receiver->receive())->toThrow(DeliveryStateException::class);
+
+    $settle();
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class)
+        ->and(count($executor->requests))->toBe(7);
+    $receiver->close();
+    expect(count($executor->requests))->toBe(8);
+})->with(['acknowledge', 'immediate retry', 'delayed retry', 'fail']);
 
 test('closing a receiver revokes its active delivery without acknowledging work', function (): void {
     $executor = new QueueRedisReplySequence([
