@@ -12,3 +12,5 @@ vendor/
 /composer.dev.lock
 
 /.integration-redis/
+/.integration-queue-baseline/
+/redis-migration-benchmark.json
