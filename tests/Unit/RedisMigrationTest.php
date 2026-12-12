@@ -239,6 +239,10 @@ test('publication does not certify success from an unconfirmed reply', function 
 })->with([
     'missing XADD result' => [0, null],
     'array XADD result' => [0, []],
+    'integer XADD result' => [0, 1],
+    'empty XADD result' => [0, ''],
+    'invalid XADD result' => [0, 'OK'],
+    'zero XADD stream ID' => [0, '0-0'],
     'zero scheduled count' => [1, 0],
     'string scheduled count' => [1, '1'],
     'array scheduled count' => [1, [1]],

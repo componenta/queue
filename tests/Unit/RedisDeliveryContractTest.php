@@ -285,3 +285,51 @@ test('closing a receiver before its first poll never dispatches cleanup', functi
     expect(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
         ->and($executor->requests)->toBe([]);
 });
+
+
+test('a malformed reservation reply is not an idle poll or an invitation to reserve more work', function (string $command, mixed $reply): void {
+    $steps = [
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+    ];
+    if ($command === 'XREADGROUP') {
+        $steps[] = ['XAUTOCLAIM', ['0-0', [], []]];
+    }
+    $steps[] = [$command, $reply];
+
+    $executor = new QueueRedisReplySequence($steps);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+
+    expect(fn () => $receiver->receive())->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(array_column($executor->requests, 0))->toBe(array_column($steps, 0));
+})->with([
+    'claim scalar' => ['XAUTOCLAIM', 1],
+    'claim missing result' => ['XAUTOCLAIM', null],
+    'claim missing entries' => ['XAUTOCLAIM', ['0-0']],
+    'claim invalid cursor' => ['XAUTOCLAIM', ['invalid', []]],
+    'claim invalid entry list' => ['XAUTOCLAIM', ['0-0', 'invalid']],
+    'read scalar' => ['XREADGROUP', 'OK'],
+    'read invalid stream shape' => ['XREADGROUP', ['unexpected']],
+    'read unexpected destination' => ['XREADGROUP', [['other:stream', []]]],
+    'read malformed entry' => ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['123-0']]]]],
+    'read malformed field pair' => ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['123-0', ['body_base64']]]]]],
+    'read non-string field value' => ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['123-0', ['body_base64', 1]]]]]],
+]);
+
+test('group and promotion acknowledgements must be confirmed before reserving a delivery', function (string $command, mixed $reply): void {
+    $steps = $command === 'XGROUP' ? [[$command, $reply]] : [['XGROUP', 'OK'], ['EVAL', $reply]];
+    $executor = new QueueRedisReplySequence($steps);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+
+    expect(fn () => $receiver->receive())->toThrow(TransportException::class)
+        ->and(array_column($executor->requests, 0))->toBe(array_column($steps, 0));
+})->with([
+    'group integer' => ['XGROUP', 1],
+    'group null' => ['XGROUP', null],
+    'group unexpected status' => ['XGROUP', 'QUEUED'],
+    'promotion null' => ['EVAL', null],
+    'promotion string' => ['EVAL', '1'],
+    'promotion negative count' => ['EVAL', -1],
+    'promotion beyond limit' => ['EVAL', 101],
+]);
