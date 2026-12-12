@@ -164,6 +164,23 @@ final class RedisQueueTest extends TestCase
         }
     }
 
+    public function testReceiverCapsPausesAndRoundsTheRemainingNanosecondsUp(): void
+    {
+        // Keep the native clock and sleep replacements out of other tests.
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/ReceiverWait.php', $this->name],
+            [1 => ['pipe', 'w'], 2 => STDERR],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $pauses = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        self::assertSame(0, proc_close($process));
+
+        // No sleep for receive(0). Waking 999 ns late leaves 999,001 ns of 21 ms.
+        self::assertSame([[], [20_000, 1_000]], json_decode($pauses, true, flags: JSON_THROW_ON_ERROR));
+    }
+
     public function testWaitingReceiverPromotesWorkThatBecomesDue(): void
     {
         $queue = $this->queue();
