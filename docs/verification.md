@@ -584,3 +584,64 @@ release performed.
 Both CI dependency fixtures now pin `componenta/redis` at `5b6419b56e24c0f20a1b9b9a358cb052ba431882` on its unification branch. The shared immutable keyspace computes its prefix once. Queue source, stored key bytes, Streams/settlement behavior and production Composer constraints are unchanged. Queue constructs its stored keys at initialization, so this change does not by itself imply faster publish/receive/ack operations.
 
 Local candidate acceptance at consumer `4797c5d`: PHP 8.5.13, Predis 3.8.0 and disposable Redis 7.4.2; 452 tests / 4,931 assertions, no skips, PHPStan MAX, style, basic example and platform requirements passed. Every installed Redis source file matched the candidate by SHA-256, including RedisKeyspace `3583f87d162d9fcda627659bd6f2802a9e0b486bd117c31abc89cba5568f7c07`. Redis 6.2/8.4 and consumer mutation acceptance remain in existing CI; the shared package's own mutation score is not a Queue score. No main merge or release.
+
+## Public regression gaps and mutation selection — 2026-12-12
+
+The published dependency integration at `b7da8c71af5983c724f9099b82f1e53441ec7408`
+passed [all four CI jobs](https://github.com/componenta/queue/actions/runs/48980149591).
+Review of its remaining mutations identified two useful public regression
+scenarios in `RedisDeliveryContractTest.php`:
+
+- A persisted `delivery_offset=-1` is invalid even when the native reservation
+  count of 2 would produce a positive total. Receiving must raise
+  `IndeterminateOperationException`, expose no delivery and terminate the session.
+- A short positive wait on an idle transport returns `null`; the same receiver
+  can subsequently receive the exact binary message and acknowledge it.
+  The external Redis fixture permits repeated idle polls. The assertion does
+  not depend on elapsed time or a fixed number of polling iterations.
+
+These are test-only additions. The current implementation already satisfies
+both contracts: the targeted baseline passed two tests / seven assertions.
+The complete local acceptance passed 454 tests / 4,938 assertions with no
+skips, PHPStan MAX, coding style, platform requirements and the basic example
+on PHP 8.5.13, Predis 3.8.0 and disposable Redis 7.4.2. The installed shared
+Redis source still matches the exact `5b6419b` candidate by SHA-256.
+
+Separate sensitivity runs used Pest's own stream override with scratch copies
+of the production files. Source hashes were unchanged before and after each
+run. They confirmed the intended public failures for all three targeted
+mutations, rather than treating an arbitrary nonzero process exit as evidence:
+
+| Original CI mutant | Change | Failure observed through the public receiver |
+| --- | --- | --- |
+| `55efb78733b50380` | Counter rejection `||` to `&&` | The required indeterminate exception is absent for the negative offset |
+| `b5531c7a1aa2064b` | Counter lower bound `< 0` to `< -1` | The required indeterminate exception is absent for the negative offset |
+| `4a899babe77819d0` | Remove the integer cast before sleeping | A valid idle receive raises `TypeError` instead of returning `null` |
+
+### Declaration mutations require separate interpretation
+
+The baseline's 66 `UNCOVERED` entries comprise 60 constant/property initializers
+and six default arguments declared in interfaces. They are distinct from the
+93 mutations that actually ran and survived. In the installed Pest 4.7.8 /
+mutation plugin 4.0.1, [the test selector](https://github.com/pestphp/pest-plugin-mutate/blob/d9b32b60b2385e1688a68cc227594738ec26d96c/src/MutationTest.php)
+returns `Uncovered` without starting a mutant when its source lines have no
+test mapping. [Pest's documentation](https://pestphp.com/docs/mutation-testing#pest-mutate-ignore)
+also describes non-executable declaration lines as always uncovered.
+
+An independent replay checked 12 of these skipped mutations against existing
+public tests: two Worker initial-state flags, the InMemory candidate budget
+changed from 64 to 63/65, the codec depth changed from 3 to 2, and removal of
+each of the seven permitted envelope fields. All 12 were detected. Their
+unchanged baseline groups passed 11 tests / 68 assertions; the failures were
+the expected public state/decoding errors or candidate-budget assertions.
+The tested source and existing assertions were not rewritten for this result.
+
+This diagnostic does not establish that all 66 skipped mutations are detected,
+and it is not added to the official mutation numerator. No declarations were
+moved into constructors, no exclusions or dependencies changed, and no timeout
+was reclassified as a detection. Reviewed survivors also include equivalent
+representations and repeated validation; no claim that every survivor is
+equivalent is made. The PHP Pro, PHP Pest Testing, bundled TDD and Design
+Software Interfaces workflows were applied; the five locked TDD files passed
+the offline integrity check. Ordinary independent review found no blocker in
+the two added scenarios.

@@ -180,6 +180,7 @@ test('invalid delivery snapshots do not expose a handle or permit another reserv
     'string count' => ['1', []],
     'missing count' => [null, []],
     'invalid offset' => [1, ['delivery_offset' => 'not a count']],
+    'negative offset with positive total' => [2, ['delivery_offset' => '-1']],
     'negative retry count' => [1, ['retry_count' => '-1']],
     'counter overflow' => [2, ['delivery_offset' => (string) (PHP_INT_MAX - 1)]],
     'invalid body encoding' => [1, ['body_base64' => '!']],
@@ -574,6 +575,41 @@ test('positive receive wait returns the first confirmed delivery without a later
     $delivery->acknowledge();
     $receiver->close();
     expect(count($executor->requests))->toBe(7);
+});
+
+test('a short positive idle receive preserves the session for a later delivery', function (): void {
+    $executor = new class () implements RedisExecutorInterface {
+        public ?QueueRedisReplySequence $availableReplies = null;
+
+        public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
+        {
+            if ($this->availableReplies !== null) {
+                return $this->availableReplies->execute($command, $arguments, $effect, $keys);
+            }
+
+            return match ($command) {
+                'XGROUP' => 'OK',
+                'EVAL' => 0,
+                'XAUTOCLAIM' => ['0-0', [], []],
+                'XREADGROUP' => null,
+                default => throw new LogicException('Unexpected Redis fixture command: ' . $command),
+            };
+        }
+    };
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    expect($receiver->receive(10))->toBeNull();
+
+    $executor->availableReplies = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and(queueDeliveryCodec()->decode($delivery->raw())->body)->toBe("body\0\xff");
+    $delivery->acknowledge();
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class);
+    $receiver->close();
 });
 
 test('automatic failure capture preserves terminal classification and cannot expose or replay a reserved delivery', function (
