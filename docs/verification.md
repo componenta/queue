@@ -404,3 +404,75 @@ the ten remain unresolved. Enable its native profiling output for further
 diagnosis rather than altering the timeout threshold, suppressing mutants,
 or treating them as proof of the contract. The strict 90% mutation target
 remains open. No merge to main or release.
+
+### Redis reply confirmation and comparative migration benchmark — 2026-12-12
+
+The common Redis executor returns successful RESP2 values, not command-specific
+business acknowledgements. The adapter formerly accepted arbitrary strings or
+integers as XADD success, ignored group and promotion acknowledgements, and
+could interpret unexpected reservation results as empty work.
+
+[RED 48974966321](https://github.com/componenta/queue/actions/runs/48974966321),
+revision 5ffb4a5: 22 new contract tests failed on the old behavior, 384 earlier
+tests passed. [GREEN 48975111545](https://github.com/componenta/queue/actions/runs/48975111545),
+revision c5c7099: all three Redis versions passed 406 tests and 4753 assertions,
+PHPStan MAX and coding style. Publication requires a valid nonzero stream ID;
+group creation requires OK or a structured BUSYGROUP error, promotion an
+integer count within its requested limit. The reservation decoder checks the
+RESP2 list shape, expected stream identity, cursor and entry identity, and
+string-valued field pairs. Redis 6.2 two-element and Redis 7+ three-element
+XAUTOCLAIM replies are supported. Nonempty malformed reservation results do
+not represent idle polls and are indeterminate; the local receiver is closed.
+This intentionally does not retain legacy client-specific associative response
+normalization outside the shared RESP2 list contract. Valid persisted message
+and Lua formats are unchanged.
+
+| Metric | Previous | Current |
+| --- | ---: | ---: |
+| Tests | 384 | 406 |
+| Assertions | 4698 | 4753 |
+| PHP line coverage | 98.2% | 98.2% |
+| Pest score | 85.56% | 86.38% |
+| Strict detected / generated | 84.83% (1163/1371) | 85.75% (1228/1432) |
+| Untested | 125 | 124 |
+| Uncovered | 73 | 71 |
+| Timeout | 10 | 9 |
+
+The original profile [48974145446](https://github.com/componenta/queue/actions/runs/48974145446)
+reported ten slowest mutants at approximately 5.01 seconds each, in InMemory
+failure pagination, Redis field traversal/polling, JSON scanning and fractional
+backoff. Profile rankings alone do not prove individual timeout outcomes.
+The obsolete string-map traversal was removed as part of the RESP2 contract
+correction; the new run reports nine timeouts. They remain outside the strict
+detected numerator. No timeout threshold or mutation exclusion was changed.
+
+#### Paired benchmark
+
+[CI 48975417235](https://github.com/componenta/queue/actions/runs/48975417235),
+benchmark job 150635633982, revision b309d59, compared exact pre-migration Queue
+719b8107c11d143d731a18cecdee480e43ab9b01 with the migrated/fixed source.
+Both processes loaded the same dependencies (Predis 3.8.0, PHP 8.5.13),
+the same disposable Redis 8.4.10 server, and the same deterministic binary
+workload. Each trial used independent keys, 50 warmup round trips and 300
+measured round trips; five paired trials per payload, alternating order.
+The 6000 measured round trips include publication, reservation, decoding,
+message and metadata validation, acknowledgement. Every run verified no
+remaining pending, delayed, failed or live work. JSON artifact 16617306265
+contains paired ratios and per-phase percentiles.
+
+| Payload | Baseline p50/p95/p99 ms | Shared p50/p95/p99 ms | Median paired mean latency ratio |
+| --- | --- | --- | ---: |
+| 256 bytes | 0.6781 / 0.7892 / 0.8504 | 0.7229 / 0.8235 / 0.8671 | 1.0569 |
+| 64 KiB | 1.0295 / 1.2007 / 1.2542 | 1.0711 / 1.2486 / 1.2929 | 1.0501 |
+
+Reported percentiles are medians of the five trial percentiles, not pooled
+percentiles. The paired mean latency ratios indicate about 5.7% and 5.0%
+higher latency in this CI experiment. The comparison includes both transport
+migration and subsequent validation changes; it does not isolate parser cost,
+or establish production throughput under concurrency, TLS, network delay, or
+failover. No speed threshold is asserted. Keep correctness guarantees during
+subsequent optimization. The benchmark does not compare Lock or Rate Limiter.
+
+Remaining: strict 90% Queue mutation target, per-mutant timeout diagnosis,
+remaining public contract audit, paired benchmarks for other consumers.
+All changes are confined to the unification branch.
