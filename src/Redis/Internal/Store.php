@@ -295,16 +295,26 @@ LUA;
         if ($result === 0) {
             throw new DeliveryLostException('The Redis delivery no longer owns its reservation.');
         }
-        if (is_array($result) && array_is_list($result) && count($result) === 2
-            && $result[0] === 2 && is_string($result[1])) {
+        $refusal = self::replacementRefusal($result);
+        if ($refusal !== null) {
             throw new TransportException(
                 'Redis rejected the replacement before acknowledging the delivery.',
-                previous: new UnexpectedValueException($result[1]),
+                previous: new UnexpectedValueException($refusal),
             );
         }
         if ($result !== 1) {
             throw new IndeterminateOperationException('Redis did not confirm queue settlement.');
         }
+    }
+
+    private static function replacementRefusal(mixed $reply): ?string
+    {
+        if (!is_array($reply) || !array_is_list($reply) || count($reply) !== 2
+            || $reply[0] !== 2 || !is_string($reply[1])) {
+            return null;
+        }
+
+        return $reply[1];
     }
 
     /** @param array<string, string> $fields */
