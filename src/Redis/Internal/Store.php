@@ -126,12 +126,15 @@ LUA;
     public function releaseConsumer(string $consumer): void
     {
         try {
-            $this->scripts->executeScript(
+            $result = $this->scripts->executeScript(
                 new RedisScript(self::RELEASE_CONSUMER),
                 [$this->streamKey],
                 [self::GROUP, $consumer],
                 RedisOperationEffect::MayMutate,
             );
+            if ($result !== 0) {
+                throw new UnexpectedValueException('Redis did not confirm consumer cleanup without removing pending work.');
+            }
         } catch (RedisNotExecutedException $error) {
             throw new TransportException('Redis consumer cleanup was not executed.', previous: $error);
         } catch (Throwable $error) {
@@ -292,7 +295,8 @@ LUA;
         if ($result === 0) {
             throw new DeliveryLostException('The Redis delivery no longer owns its reservation.');
         }
-        if (is_array($result) && ($result[0] ?? null) === 2 && is_string($result[1] ?? null)) {
+        if (is_array($result) && array_is_list($result) && count($result) === 2
+            && $result[0] === 2 && is_string($result[1])) {
             throw new TransportException(
                 'Redis rejected the replacement before acknowledging the delivery.',
                 previous: new UnexpectedValueException($result[1]),
