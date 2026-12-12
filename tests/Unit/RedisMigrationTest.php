@@ -247,3 +247,28 @@ test('publication does not certify success from an unconfirmed reply', function 
     'string scheduled count' => [1, '1'],
     'array scheduled count' => [1, [1]],
 ]);
+
+
+test('publication with a custom codec preserves an empty raw header map as a JSON object', function (): void {
+    $codec = new class () implements \Componenta\Queue\MessageCodecInterface {
+        public function encode(Message $message): \Componenta\Queue\RawMessage
+        {
+            return new \Componenta\Queue\RawMessage($message->body, new Headers());
+        }
+
+        public function decode(\Componenta\Queue\RawMessage $message): Message
+        {
+            throw new LogicException('Publication must not decode a message.');
+        }
+    };
+    $executor = queueValidationExecutor();
+    $queue = new RedisQueue($executor, 'emails', $codec);
+    $queue->publisher()->publish(redisMigrationMessage());
+    $queue->publisher()->publish(redisMigrationMessage(), 1);
+    $wire = array_column(array_chunk(array_slice($executor->requests[0][1], 2), 2), 1, 0);
+    $delayed = json_decode($executor->requests[1][1][4], true, 3, JSON_THROW_ON_ERROR);
+    expect($wire['headers'])->toBe('{}')
+        ->and($delayed['headers'])->toBe('{}')
+        ->and(base64_decode($wire['body_base64'], true))->toBe(redisMigrationMessage()->body)
+        ->and($delayed['body_base64'])->toBe($wire['body_base64']);
+});

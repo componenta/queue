@@ -333,3 +333,167 @@ test('group and promotion acknowledgements must be confirmed before reserving a 
     'promotion negative count' => ['EVAL', -1],
     'promotion beyond limit' => ['EVAL', 101],
 ]);
+
+
+test('retry preserves the original message and exact counters in either destination', function (int $delay): void {
+    $fields = queueDeliveryFields();
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation($fields + ['external' => 'not part of the stored envelope'], 4),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and($delivery->metadata()->deliveryCount)->toBe(7)
+        ->and($delivery->metadata()->retryCount)->toBe(2);
+
+    $delivery->retry($delay);
+    $receiver->close();
+    $request = $executor->requests[5];
+    $expected = array_replace($fields, ['retry_count' => '3', 'delivery_offset' => '7']);
+    expect($request[2])->toBe(RedisOperationEffect::MayMutate)
+        ->and($request[3])->toBe([
+            'componenta:queue:{emails}:v1:stream',
+            'componenta:queue:{emails}:v1:' . ($delay === 0 ? 'stream' : 'delayed'),
+        ]);
+    if ($delay === 0) {
+        expect($request[1][8])->toBe('append')
+            ->and(array_column(array_chunk(array_slice($request[1], 9), 2), 1, 0))->toBe($expected);
+    } else {
+        expect($request[1][8])->toBe('delay')
+            ->and($request[1][9])->toBe((string) $delay);
+        $member = json_decode($request[1][10], true, 3, JSON_THROW_ON_ERROR);
+        expect($member['id'])->toMatch('/\A[0-9a-f]{32}\z/');
+        unset($member['id']);
+        expect($member)->toBe($expected);
+    }
+
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class)
+        ->and(count($executor->requests))->toBe(7);
+})->with([0, 1, 2147483647]);
+
+test('malformed settlement tuples cannot be mistaken for a definite replacement refusal', function (array $reply): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', $reply],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and(fn () => $delivery->retry(0))->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(6);
+})->with([
+    [[2]],
+    [[2, 1]],
+    [[1, 'not a refusal']],
+    [['2', 'not an integer refusal']],
+]);
+
+test('a definite replacement refusal keeps a caller-owned delivery active until a confirmed settlement', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', [2, 'The replacement destination refused the record.']],
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    try {
+        $delivery->retry(0);
+        test()->fail('Expected a definite replacement refusal.');
+    } catch (TransportException $error) {
+        expect($error->outcome)->toBe(OperationOutcome::NotApplied)
+            ->and($error->getPrevious()->getMessage())->toBe('The replacement destination refused the record.');
+    }
+
+    expect(fn () => $receiver->receive())->toThrow(DeliveryStateException::class)
+        ->and(count($executor->requests))->toBe(6);
+    $delivery->acknowledge();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(8);
+});
+
+test('closing a receiver revokes its active delivery without acknowledging work', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $receiver->close();
+    $receiver->close();
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class)
+        ->and(fn () => $delivery->retry(-1))->toThrow(DeliveryStateException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(6)
+        ->and($executor->requests[5][3])->toBe(['componenta:queue:{emails}:v1:stream']);
+});
+
+test('a full delayed promotion batch is accepted before the next reservation', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 1],
+        ['XAUTOCLAIM', ['0-0', [], ['1-0']]],
+        ['XREADGROUP', null],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), delayedBatchSize: 1))->receiver();
+    expect($receiver->receive())->toBeNull();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(5);
+});
+
+test('invalid deleted IDs and multi-entry or non-list replies are not idle polls', function (string $command, array $reply): void {
+    $steps = [['XGROUP', 'OK'], ['EVAL', 0]];
+    if ($command === 'XREADGROUP') {
+        $steps[] = ['XAUTOCLAIM', ['0-0', [], []]];
+    }
+    $steps[] = [$command, $reply];
+    $executor = new QueueRedisReplySequence($steps);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    expect(fn () => $receiver->receive())->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(count($steps));
+})->with([
+    ['XAUTOCLAIM', ['0-0', [], ['invalid']]],
+    ['XAUTOCLAIM', ['0-0', [], 'invalid']],
+    ['XAUTOCLAIM', ['0-0', [], [], []]],
+    ['XAUTOCLAIM', ['cursor' => '0-0', 'entries' => []]],
+    ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['0-0', ['key', 'value']]]]]],
+    ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['1-0', ['key', 'value']], ['2-0', ['key', 'other']]]]]],
+    ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['1-0', []]]]]],
+    ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', [['1-0', [1, 'value']]]]]],
+    ['XREADGROUP', [['componenta:queue:{emails}:v1:stream', []], ['other:stream', []]]],
+]);
+
+test('missing persisted counters are not silently converted to zero', function (string $field): void {
+    $fields = queueDeliveryFields();
+    unset($fields[$field]);
+    $executor = new QueueRedisReplySequence(queueDeliveryReservation($fields, 1));
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    expect(fn () => $receiver->receive())->toThrow(IndeterminateOperationException::class)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(5);
+})->with(['retry_count', 'delivery_offset', 'body_base64', 'headers']);
+
+test('the highest valid delivery offset and a nonempty native count do not overflow', function (): void {
+    $fields = array_replace(queueDeliveryFields(), [
+        'retry_count' => '0',
+        'delivery_offset' => (string) (PHP_INT_MAX - 2),
+    ]);
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation($fields, 2),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), maxDeliveries: PHP_INT_MAX))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and($delivery->metadata()->deliveryCount)->toBe(PHP_INT_MAX);
+    $delivery->acknowledge();
+    $receiver->close();
+});

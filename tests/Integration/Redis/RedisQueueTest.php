@@ -151,7 +151,7 @@ final class RedisQueueTest extends TestCase
         $queue->publisher()->publish($message, 100);
 
         $receiver = $queue->receiver();
-        $delivery = $receiver->receive(5_000);
+        $delivery = $receiver->receive(1_000);
         self::assertNotNull($delivery);
         self::assertEquals($message, $this->codec->decode($delivery->raw()));
         $delivery->acknowledge();
