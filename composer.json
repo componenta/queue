@@ -33,7 +33,7 @@
         "analyse": "phpstan analyse --no-progress",
         "bench": "phpbench run --report=aggregate",
         "coverage": "pest --coverage",
-        "mutate": "pest --mutate --everything --parallel",
+        "mutate": "pest --mutate --everything --parallel --profile",
         "check": [
             "@test",
             "@analyse",

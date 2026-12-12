@@ -137,8 +137,11 @@ receiver leaves unfinished work pending for reclaim.
 A failed or exhausted delivery saves the original raw message, retry count
 and failure details to the failed stream before the source is acknowledged.
 A lost settlement reply is indeterminate and closes the local session.
-A proven pre-dispatch failure is NotApplied and leaves the delivery active;
-a server error alone is not proof of non-execution.
+A proven pre-dispatch failure is NotApplied and leaves a caller-owned delivery
+active; a server error alone is not proof of non-execution. If receive has
+reserved a delivery internally but cannot complete automatic failure capture,
+it closes the local session and reports the partial outcome; pending work
+remains recoverable by a new receiver.
 Native redelivery retains the original message and does not increase its
 scheduled retry count. Set `maxDeliveries` to bound reservations in one
 processing run. Administrative inspection of the failed stream uses Redis

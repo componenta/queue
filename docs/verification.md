@@ -355,3 +355,52 @@ remaining uncovered, untested and timed-out cases in the denominator; investigat
 behaviorally relevant remaining cases in a separate slice rather than asserting
 third-party implementation details or altering production contracts just for
 a score. No change to migration branch policy, no main merge and no release.
+
+### Automatic failure capture and further Redis delivery audit — 2026-12-12
+
+The direct receiver could previously retain a reserved delivery that was never
+returned to the application if automatic failure capture after exceeding the
+delivery budget failed with a proven no-effect settlement error. The source
+entry remained pending, but the live receiver retained its outstanding slot.
+The receive operation is a multi-step transition: reservation has already
+occurred, even when the subsequent settlement did not apply.
+
+[RED 48973330855](https://github.com/componenta/queue/actions/runs/48973330855)
+at 9d47a70: all three Redis versions failed the new regression with the
+original TransportException, 363 earlier tests passed. The test uses a
+disposable failure destination that refuses a replacement.
+[GREEN 48973490175](https://github.com/componenta/queue/actions/runs/48973490175)
+at 4e0eb2d: all three jobs passed, 364 tests and 4611 assertions. The receiver
+now revokes the unexposed local delivery and closes the session without
+acknowledging the pending entry. The receive error retains the settlement
+failure as its cause and reports a partial outcome; already classified
+lost/indeterminate exceptions retain their identity. A new receiver can
+reclaim the original message and capture it after the destination recovers.
+No Lua, persisted fields, or direct caller-owned settlement semantics change.
+
+Additional public delivery contract checks at 01d47ed:
+[CI 48973757172](https://github.com/componenta/queue/actions/runs/48973757172),
+3/3 Redis 6.2/7.4/8.4 jobs passed, each with 384 tests, 4698 assertions,
+PHPStan MAX, PSR-12, example and coverage/mutation commands. The tests cover
+reclaim and cursor advancement, owned-delivery snapshots, counter boundaries,
+selected failure metadata, terminal settlement outcomes and cleanup
+classification. External transport fixtures model the shared Redis reply seam;
+real-server tests verify the actual pending-entry recovery.
+
+| Metric | Previous | Current |
+| --- | ---: | ---: |
+| Tests | 363 | 384 |
+| PHP line coverage | 96.5% | 98.2% |
+| Pest reported mutation score | 83.64% | 85.56% |
+| Strict detected / generated, excluding timeouts as evidence | 82.91% (1130/1363) | 84.83% (1163/1371) |
+| Untested | 148 | 125 |
+| Uncovered | 75 | 73 |
+| Timed out | 10 | 10 |
+
+Pest's reported score includes timeouts in the numerator: (1163 + 10) / 1371
+in the current run. They are not confirmed behavioral detections. The original
+reporter does not include timeout details in its end-of-suite mutation summary;
+the ten remain unresolved. Enable its native profiling output for further
+diagnosis rather than altering the timeout threshold, suppressing mutants,
+or treating them as proof of the contract. The strict 90% mutation target
+remains open. No merge to main or release.
