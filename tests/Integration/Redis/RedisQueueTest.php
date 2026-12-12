@@ -310,6 +310,41 @@ final class RedisQueueTest extends TestCase
         );
     }
 
+    public function testInvalidRetryDurationLeavesTheDeliveryActiveAndSettledHandlesCannotReplay(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $before = count($this->requests);
+        foreach ([-1, 2147483648] as $duration) {
+            try {
+                $delivery->retry($duration);
+                self::fail('An out-of-range retry duration must be rejected.');
+            } catch (\InvalidArgumentException) {
+                self::assertCount($before, $this->requests);
+            }
+        }
+        $delivery->acknowledge();
+        $after = count($this->requests);
+        foreach ([
+            $delivery->acknowledge(...),
+            fn () => $delivery->retry(0),
+            fn () => $delivery->fail(new FailureDetails(FailureReason::Rejected)),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('A settled delivery cannot be settled again.');
+            } catch (DeliveryStateException) {
+                self::assertCount($after, $this->requests);
+            }
+        }
+        self::assertSame(0, $this->command('XLEN', $this->stream));
+        self::assertNull($receiver->receive());
+        $receiver->close();
+    }
+
     private function queue(int $maxDeliveries = 20): RedisQueue
     {
         $beforeDispatch = function (string $command, RedisOperationEffect $effect, array $keys): void {

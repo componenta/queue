@@ -131,3 +131,115 @@ test('queue distinguishes proven non-execution from uncertain publication', func
     'not executed' => [new RedisNotExecutedException('Not sent.'), OperationOutcome::NotApplied],
     'indeterminate' => [new RedisIndeterminateException('Reply lost.'), OperationOutcome::Indeterminate],
 ]);
+
+
+/** Stand-in for the shared external Redis execution boundary. */
+function queueValidationExecutor(): RedisExecutorInterface
+{
+    return new class () implements RedisExecutorInterface {
+        public array $requests = [];
+
+        public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
+        {
+            $this->requests[] = [$command, $arguments, $effect, $keys];
+
+            return match ($command) {
+                'XADD' => '1-0',
+                'EVAL' => 1,
+                default => throw new LogicException('Unexpected fixture command.'),
+            };
+        }
+    };
+}
+
+test('invalid queue destination configuration does not dispatch Redis commands', function (array $options): void {
+    $executor = queueValidationExecutor();
+    expect(fn () => new RedisQueue($executor, ...($options + [
+        'name' => 'emails',
+        'codec' => redisMigrationCodec(),
+    ])))->toThrow(InvalidArgumentException::class)
+        ->and($executor->requests)->toBe([]);
+})->with([
+    'empty name' => [['name' => '']],
+    'blank name' => [['name' => '  ']],
+    'invalid UTF-8 name' => [['name' => "\xff"]],
+    'control character in name' => [['name' => "email\n"]],
+    'opening brace in name' => [['name' => 'email{']],
+    'closing brace in name' => [['name' => 'email}']],
+    'empty prefix' => [['prefix' => '']],
+    'blank prefix' => [['prefix' => ' ']],
+    'separator-only prefix' => [['prefix' => ':::']],
+    'brace in prefix' => [['prefix' => 'queue{tag}']],
+    'zero visibility' => [['visibilityTimeoutMilliseconds' => 0]],
+    'negative visibility' => [['visibilityTimeoutMilliseconds' => -1]],
+    'too large visibility' => [['visibilityTimeoutMilliseconds' => 2147483648]],
+    'zero promotion size' => [['delayedBatchSize' => 0]],
+    'negative promotion size' => [['delayedBatchSize' => -1]],
+    'zero delivery budget' => [['maxDeliveries' => 0]],
+    'negative delivery budget' => [['maxDeliveries' => -1]],
+]);
+
+test('valid queue configuration preserves exact name bytes and accepts minimum positive bounds', function (): void {
+    $executor = queueValidationExecutor();
+    $queue = new RedisQueue(
+        $executor,
+        ' письма ',
+        redisMigrationCodec(),
+        prefix: 'jobs:::',
+        visibilityTimeoutMilliseconds: 1,
+        delayedBatchSize: 1,
+        maxDeliveries: 1,
+    );
+    expect($executor->requests)->toBe([]);
+    $queue->publisher()->publish(redisMigrationMessage());
+    expect($executor->requests[0][3])->toBe(['jobs:{ письма }:v1:stream']);
+});
+
+test('out-of-range publication or receive duration is rejected before Redis dispatch', function (int $milliseconds): void {
+    $executor = queueValidationExecutor();
+    $queue = new RedisQueue($executor, 'emails', redisMigrationCodec());
+    expect(fn () => $queue->publisher()->publish(redisMigrationMessage(), $milliseconds))
+        ->toThrow(InvalidArgumentException::class)
+        ->and(fn () => $queue->receiver()->receive($milliseconds))
+        ->toThrow(InvalidArgumentException::class)
+        ->and($executor->requests)->toBe([]);
+})->with([-1, 2147483648, PHP_INT_MAX]);
+
+test('maximum valid queue delay is passed as an exact decimal string', function (): void {
+    $executor = queueValidationExecutor();
+    $queue = new RedisQueue($executor, 'emails', redisMigrationCodec(), visibilityTimeoutMilliseconds: 2147483647);
+    $queue->publisher()->publish(redisMigrationMessage(), 2147483647);
+    expect(count($executor->requests))->toBe(1)
+        ->and($executor->requests[0][0])->toBe('EVAL')
+        ->and($executor->requests[0][1][1])->toBe('1')
+        ->and($executor->requests[0][1][3])->toBe('2147483647')
+        ->and($executor->requests[0][2])->toBe(RedisOperationEffect::MayMutate)
+        ->and($executor->requests[0][3])->toBe(['componenta:queue:{emails}:v1:delayed']);
+});
+
+test('publication does not certify success from an unconfirmed reply', function (int $delay, string|int|array|null $reply): void {
+    $executor = new class ($reply) implements RedisExecutorInterface {
+        public int $calls = 0;
+
+        public function __construct(private string|int|array|null $reply)
+        {
+        }
+
+        public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
+        {
+            ++$this->calls;
+
+            return $this->reply;
+        }
+    };
+    $queue = new RedisQueue($executor, 'emails', redisMigrationCodec());
+    expect(fn () => $queue->publisher()->publish(redisMigrationMessage(), $delay))
+        ->toThrow(IndeterminateOperationException::class)
+        ->and($executor->calls)->toBe(1);
+})->with([
+    'missing XADD result' => [0, null],
+    'array XADD result' => [0, []],
+    'zero scheduled count' => [1, 0],
+    'string scheduled count' => [1, '1'],
+    'array scheduled count' => [1, [1]],
+]);
