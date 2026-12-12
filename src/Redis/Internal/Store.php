@@ -159,7 +159,7 @@ LUA;
                     RedisOperationEffect::MayMutate,
                     [$this->streamKey],
                 );
-                if (is_string($id) || is_int($id)) {
+                if (Streams::isStreamId($id) && $id !== '0-0') {
                     return;
                 }
             } elseif ($this->scripts->executeScript(
