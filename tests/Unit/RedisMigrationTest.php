@@ -27,7 +27,7 @@ function redisMigrationMessage(): Message
 }
 
 test('queue publication uses shared Redis execution and the original physical key', function (): void {
-    $executor = new class implements RedisExecutorInterface {
+    $executor = new class () implements RedisExecutorInterface {
         public array $requests = [];
 
         public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string
@@ -59,7 +59,7 @@ test('queue publication uses shared Redis execution and the original physical ke
 });
 
 test('queue prepares an existing group only from the structured Redis BUSYGROUP code', function (): void {
-    $executor = new class implements RedisExecutorInterface {
+    $executor = new class () implements RedisExecutorInterface {
         public array $requests = [];
 
         public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
@@ -92,7 +92,7 @@ test('queue prepares an existing group only from the structured Redis BUSYGROUP 
 });
 
 test('queue does not suppress an unrelated error merely mentioning BUSYGROUP', function (): void {
-    $executor = new class implements RedisExecutorInterface {
+    $executor = new class () implements RedisExecutorInterface {
         public int $calls = 0;
 
         public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
@@ -107,7 +107,7 @@ test('queue does not suppress an unrelated error merely mentioning BUSYGROUP', f
 });
 
 test('queue distinguishes proven non-execution from uncertain publication', function (Throwable $failure, OperationOutcome $outcome): void {
-    $executor = new class($failure) implements RedisExecutorInterface {
+    $executor = new class ($failure) implements RedisExecutorInterface {
         public function __construct(private Throwable $failure)
         {
         }

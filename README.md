@@ -97,7 +97,7 @@ causes in `ProcessingException`, including an additional close failure.
 Use `Componenta\Queue\Redis\RedisQueue` to publish and consume Queue messages on
 Redis 6.2 or newer. The constructor accepts the shared
 `Componenta\Redis\RedisExecutorInterface` from `componenta/redis`. Install
-Predis 3.8+ for the optional standalone RESP2 transport.
+Predis 3.8+ for the optional standalone RESP2 transport. The integration branch requires the provisional, unpublished `componenta/redis:^1.0` dependency, pinned in CI.
 
 ```php
 $executor = new \Componenta\Redis\Transport\PredisExecutor([
@@ -117,7 +117,10 @@ consumer group and the keys
 `componenta:queue:{emails}:v1:stream`,
 `componenta:queue:{emails}:v1:delayed` and
 `componenta:queue:{emails}:v1:failed`. The shared hash tag supports executors
-that route both stream commands and scripts to the same Redis Cluster slot. The included PredisExecutor is a standalone transport; it does not route Cluster commands. Routing keys and operation effects are explicit. Close the owned executor after all queue work finishes.
+that route both stream commands and scripts to the same Redis Cluster slot.
+The included PredisExecutor is a standalone transport; it does not route
+Cluster commands. Routing keys and operation effects are explicit. Close the
+owned executor after all queue work finishes.
 Use Redis persistence and retention settings appropriate for your workload.
 Acceptance means confirmation from Redis. Repeated publication of the same
 message ID can produce multiple deliveries.
@@ -134,6 +137,8 @@ receiver leaves unfinished work pending for reclaim.
 A failed or exhausted delivery saves the original raw message, retry count
 and failure details to the failed stream before the source is acknowledged.
 A lost settlement reply is indeterminate and closes the local session.
+A proven pre-dispatch failure is NotApplied and leaves the delivery active;
+a server error alone is not proof of non-execution.
 Native redelivery retains the original message and does not increase its
 scheduled retry count. Set `maxDeliveries` to bound reservations in one
 processing run. Administrative inspection of the failed stream uses Redis

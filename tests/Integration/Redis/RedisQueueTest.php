@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Queue\Tests\Integration\Redis;
 
+use Closure;
 use Componenta\Queue\Codec\JsonMessageCodec;
 use Componenta\Queue\CountAccuracy;
 use Componenta\Queue\Exception\DeliveryLostException;
@@ -19,10 +20,10 @@ use Componenta\Queue\MessageLimits;
 use Componenta\Queue\MessageType;
 use Componenta\Queue\OperationOutcome;
 use Componenta\Queue\Redis\RedisQueue;
+use Componenta\Redis\Exception\RedisNotExecutedException;
 use Componenta\Redis\RedisExecutorInterface;
 use Componenta\Redis\RedisOperationEffect;
 use Componenta\Redis\Transport\PredisExecutor;
-use Closure;
 use PHPUnit\Framework\TestCase;
 use Predis\Client;
 use Predis\Response\ServerException;
@@ -37,6 +38,8 @@ final class RedisQueueTest extends TestCase
     private string $delayed;
     private string $failed;
     private bool $loseReply = false;
+    private bool $refuseNextScript = false;
+    private array $requests = [];
     private JsonMessageCodec $codec;
 
     protected function setUp(): void
@@ -246,17 +249,88 @@ final class RedisQueueTest extends TestCase
         $receiver->receive();
     }
 
+    public function testProvenSettlementNonexecutionPreservesActiveDelivery(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+
+        $this->refuseNextScript = true;
+        try {
+            $delivery->acknowledge();
+            self::fail('Confirmed nonexecution must be reported.');
+        } catch (TransportException $error) {
+            self::assertSame(OperationOutcome::NotApplied, $error->outcome);
+            self::assertInstanceOf(RedisNotExecutedException::class, $error->getPrevious());
+        }
+
+        self::assertSame(1, $this->command('XLEN', $this->stream));
+        $delivery->acknowledge();
+        self::assertSame(0, $this->command('XLEN', $this->stream));
+        self::assertNull($receiver->receive());
+        $receiver->close();
+    }
+
+    public function testSharedTransportSeparatesReadOnlyInspectionFromReservationAndSettlement(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $delivery->acknowledge();
+        $receiver->close();
+
+        self::assertSame(
+            ['XADD', 'XGROUP', 'EVAL', 'XAUTOCLAIM', 'XREADGROUP', 'EVAL', 'EVAL', 'EVAL'],
+            array_column($this->requests, 0),
+        );
+        self::assertSame(
+            [
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::ReadOnly,
+                RedisOperationEffect::MayMutate,
+                RedisOperationEffect::MayMutate,
+            ],
+            array_column($this->requests, 1),
+        );
+        self::assertSame(
+            [
+                [$this->stream], [$this->stream], [$this->delayed, $this->stream],
+                [$this->stream], [$this->stream], [$this->stream],
+                [$this->stream, $this->stream], [$this->stream],
+            ],
+            array_column($this->requests, 2),
+        );
+    }
+
     private function queue(int $maxDeliveries = 20): RedisQueue
     {
+        $beforeDispatch = function (string $command, RedisOperationEffect $effect, array $keys): void {
+            $this->requests[] = [$command, $effect, $keys];
+            if ($command === 'EVAL' && $this->refuseNextScript) {
+                $this->refuseNextScript = false;
+                throw new RedisNotExecutedException('The operation was not sent.');
+            }
+        };
         $afterReply = function (string $command): void {
             if ($command === 'EVAL' && $this->loseReply) {
                 $this->loseReply = false;
                 throw new RuntimeException('The response was lost.');
             }
         };
-        $executor = new class ($this->executor, $afterReply) implements RedisExecutorInterface {
-            public function __construct(private RedisExecutorInterface $inner, private Closure $afterReply)
-            {
+        $executor = new class ($this->executor, $beforeDispatch, $afterReply) implements RedisExecutorInterface {
+            public function __construct(
+                private RedisExecutorInterface $inner,
+                private Closure $beforeDispatch,
+                private Closure $afterReply,
+            ) {
             }
 
             public function execute(
@@ -265,6 +339,7 @@ final class RedisQueueTest extends TestCase
                 RedisOperationEffect $effect,
                 array $keys = [],
             ): string|int|array|null {
+                ($this->beforeDispatch)($command, $effect, $keys);
                 $reply = $this->inner->execute($command, $arguments, $effect, $keys);
                 ($this->afterReply)($command);
 
