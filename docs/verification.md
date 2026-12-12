@@ -476,3 +476,46 @@ subsequent optimization. The benchmark does not compare Lock or Rate Limiter.
 Remaining: strict 90% Queue mutation target, per-mutant timeout diagnosis,
 remaining public contract audit, paired benchmarks for other consumers.
 All changes are confined to the unification branch.
+
+### Additional Redis retry and settlement contract verification — 2026-12-12
+
+[CI 48976784798](https://github.com/componenta/queue/actions/runs/48976784798),
+revision 108f644: all three Redis 6.2/7.4/8.4 jobs and the paired benchmark
+passed. Each server job executed 431 tests and 4859 assertions, PHPStan MAX,
+coding style, coverage and mutation commands. Production source unchanged.
+
+The 25 new cases cover exact immediate and delayed retry records, retained
+raw bytes and counters, invalid settlement tuples, definitive replacement
+refusal, close of an active delivery, full promotion batches, invalid deleted
+IDs, malformed reservations, missing persisted fields, the maximum valid
+counter sum and empty raw-header maps supplied by a custom codec. Public
+publisher, receiver and delivery capabilities are exercised; the test
+double models only the external common Redis execution seam.
+
+| Metric | Previous | Current |
+| --- | ---: | ---: |
+| Tests | 406 | 431 |
+| Assertions | 4753 | 4859 |
+| PHP line coverage | 98.2% | 98.7% |
+| Pest score | 86.38% | 88.06% |
+| Strict detected / generated | 85.75% (1228/1432) | 87.57% (1254/1432) |
+| Untested | 124 | 104 |
+| Uncovered | 71 | 67 |
+| Timeout | 9 | 7 |
+
+The existing real delayed-receive integration test now allows a one-second
+wait for a 100 ms delayed publication, rather than five seconds. The
+assertion still requires the actual message and its confirmed settlement;
+the test does not assert an exact scheduler latency. This makes the
+MinToMax and RemoveEarlyReturn polling mutants fail before the mutation
+runner's five-second timeout. The profile now places the two at about
+1.19–1.22 seconds; seven other mutants still reach about five seconds.
+No runner timeout or exclusion policy changed.
+
+The strict 90% target remains open: 35 additional detections would suffice
+with the unchanged denominator (1289 of 1432). The remaining seven timeout
+outcomes are not counted as detections. InMemory pagination, fractional
+backoff and JSON scan behavior require further review. The paired benchmarks
+for Lock and Rate Limiter also passed in their respective unification branches;
+their detailed evidence is recorded in those repositories. No main merge or
+release performed.
