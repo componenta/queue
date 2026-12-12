@@ -325,3 +325,33 @@ Remaining gates: investigate surviving, uncovered and timed-out mutations;
 complete independent shared Redis quality verification and a controlled
 performance comparison. Predis integration here is standalone Redis, not a
 claim of Queue cluster support. No main-branch merge or release was performed.
+
+### Additional Redis migration contract audit — 2026-12-12
+
+[CI 48971831868](https://github.com/componenta/queue/actions/runs/48971831868), tested commit
+`ead2ed7c0c74fc9f545007029ff8c5efefbb6c5c`: 3/3 Redis 6.2, 7.4 and 8.4 jobs on PHP 8.5.13 passed. Each executed 363 tests and 4596 assertions, PHPStan MAX, PSR-12 checking, the example and the complete PHP coverage/mutation commands. No Queue production source changed.
+
+The 28 additional cases cover existing destination configuration grammar,
+minimum and maximum accepted durations, invalid durations before I/O, exact
+key and delay bytes, unconfirmed publication replies, and the real-server
+delivery state after an invalid retry or confirmed settlement. Assertions use
+the public publisher/receiver/delivery seam; test doubles only model the
+external Redis executor.
+
+| Metric | Migration baseline | Current |
+| --- | ---: | ---: |
+| Tests | 335 | 363 |
+| Assertions | 4524 | 4596 |
+| Line coverage | 95.9% | 96.5% |
+| Mutation score | 81.95% | 83.64% |
+| Tested mutations | 1107 | 1130 |
+| Untested | 171 | 148 |
+| Uncovered | 75 | 75 |
+| Timeout | 10 | 10 |
+
+The denominator remained 1363 generated PHP mutants. The additional tests
+detect 23 more mutants. A 90% mutation target is not attained. Retain all
+remaining uncovered, untested and timed-out cases in the denominator; investigate
+behaviorally relevant remaining cases in a separate slice rather than asserting
+third-party implementation details or altering production contracts just for
+a score. No change to migration branch policy, no main merge and no release.
