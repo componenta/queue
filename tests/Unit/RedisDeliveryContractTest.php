@@ -42,6 +42,9 @@ final class QueueRedisReplySequence implements RedisExecutorInterface
         if ($step[1] instanceof Throwable) {
             throw $step[1];
         }
+        if ($step[1] instanceof Closure) {
+            return ($step[1])();
+        }
 
         return $step[1];
     }
@@ -537,3 +540,82 @@ test('only an exact replacement refusal tuple can preserve active delivery owner
     'trailing data' => [[2, 'Refusal.', 1]],
     'non-list reply' => [[0 => 2, 1 => 'Refusal.', 'extra' => 'unexpected']],
 ]);
+
+
+test('a positive receive budget does not start another poll after the current I/O consumes that budget', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ['XGROUP', 'OK'],
+        ['EVAL', 0],
+        ['XAUTOCLAIM', ['0-0', [], []]],
+        ['XREADGROUP', static function (): null {
+            usleep(30_000);
+
+            return null;
+        }],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    expect($receiver->receive(10))->toBeNull()
+        ->and(array_column($executor->requests, 0))->toBe(['XGROUP', 'EVAL', 'XAUTOCLAIM', 'XREADGROUP']);
+    $receiver->close();
+    expect(count($executor->requests))->toBe(5);
+});
+
+test('positive receive wait returns the first confirmed delivery without a later poll', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+    $delivery = $receiver->receive(1000);
+    expect($delivery)->not->toBeNull()
+        ->and(count($executor->requests))->toBe(5);
+    $delivery->acknowledge();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(7);
+});
+
+test('automatic failure capture preserves terminal classification and cannot expose or replay a reserved delivery', function (
+    mixed $reply,
+    string $expected,
+): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', $reply],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), maxDeliveries: 1))->receiver();
+    expect(fn () => $receiver->receive())->toThrow($expected)
+        ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+        ->and(count($executor->requests))->toBe(6);
+    $receiver->close();
+    $receiver->close();
+    expect(count($executor->requests))->toBe(7);
+})->with([
+    'lost ownership' => [0, DeliveryLostException::class],
+    'unconfirmed outcome' => [null, IndeterminateOperationException::class],
+    'unknown transport outcome' => [new RedisIndeterminateException('Reply lost.'), IndeterminateOperationException::class],
+]);
+
+test('acknowledgement submits the owned delivery and no replacement arguments', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), visibilityTimeoutMilliseconds: 1234))->receiver();
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull();
+    $consumer = $executor->requests[3][1][2];
+    $delivery->acknowledge();
+    $receiver->close();
+    $request = $executor->requests[5];
+    expect($request[0])->toBe('EVAL')
+        ->and(array_slice($request[1], 1))->toBe([
+            '2', 'componenta:queue:{emails}:v1:stream', 'componenta:queue:{emails}:v1:stream',
+            'componenta-queue', '123-0', $consumer, '1234', 'ack',
+        ])
+        ->and($request[2])->toBe(RedisOperationEffect::MayMutate)
+        ->and(count($executor->requests))->toBe(7);
+});

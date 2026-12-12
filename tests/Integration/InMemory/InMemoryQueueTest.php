@@ -642,3 +642,53 @@ it('does not duplicate candidate slots on retry or hide ready work behind the po
     expect($observed)->toHaveCount(63)->and(array_unique($observed))->toHaveCount(63)
         ->and($receiver->receive())->toBeNull();
 });
+
+
+it('uses the entire documented candidate budget but never reserves beyond one bounded poll', function (): void {
+    [$queue, $clock, $codec] = queue();
+    $publisher = $queue->publisher();
+    $receiver = $queue->receiver();
+    for ($i = 1; $i <= 64; ++$i) {
+        $publisher->publish(message('future-' . $i), 1000);
+    }
+    $publisher->publish(message('ready'));
+    expect($receiver->receive())->toBeNull();
+
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and($codec->decode($delivery->raw())->id)->toBe('ready');
+    $delivery->acknowledge();
+    expect($receiver->receive())->toBeNull();
+
+    $clock->advanceMilliseconds(1000);
+    $ids = [];
+    for ($i = 0; $i < 66; ++$i) {
+        $delivery = $receiver->receive();
+        if ($delivery !== null) {
+            $ids[] = $codec->decode($delivery->raw())->id;
+            $delivery->acknowledge();
+        }
+    }
+
+    sort($ids, SORT_STRING);
+    $expected = array_map(static fn (int $i): string => 'future-' . $i, range(1, 64));
+    sort($expected, SORT_STRING);
+    expect($ids)->toBe($expected)
+        ->and($receiver->receive())->toBeNull();
+});
+
+it('a positive in-memory wait does not advance the configured clock or reserve future work early', function (): void {
+    [$queue, $clock, $codec] = queue();
+    $now = $clock->now();
+    $queue->publisher()->publish(message('future'), 1);
+    $receiver = $queue->receiver();
+    expect($receiver->receive(1000))->toBeNull()
+        ->and($clock->now())->toEqual($now);
+    $clock->advanceMilliseconds(1);
+    $delivery = $receiver->receive(1);
+    expect($delivery)->not->toBeNull()
+        ->and($codec->decode($delivery->raw())->id)->toBe('future')
+        ->and($delivery->metadata()->deliveryCount)->toBe(1);
+    $delivery->acknowledge();
+    $receiver->close();
+});

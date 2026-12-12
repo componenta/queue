@@ -365,3 +365,72 @@ it('accepts a large canonical body at the exact full-wire budget', function (): 
         ->and(fn () => codec(new MessageLimits(strlen($body), $size - 1, 512, 3))->encode($message))
         ->toThrow(InvalidMessageException::class);
 });
+
+
+it('rejects messages that cannot fit the wire budget before allocating their large encoded envelope', function (string $profile): void {
+    // All allocations for the input happen outside the measurement. The
+    // budget is the caller's existing limit, not a new message size limit.
+    $large = str_repeat('a', 1_048_576);
+    $id = 'id';
+    $type = new MessageType('job.run', 1);
+    $headers = new Headers();
+    $body = '';
+    $budget = 512;
+
+    switch ($profile) {
+        case 'id':
+            $id = $large;
+            break;
+        case 'type':
+            $type = new MessageType($large, 1);
+            break;
+        case 'headers':
+            $headers = new Headers(['x-value' => $large]);
+            break;
+        case 'combined metadata':
+            $id = $large;
+            $type = new MessageType($large, 1);
+            $headers = new Headers(['x-value' => $large]);
+            $budget = 2_500_000;
+            break;
+        case 'body and metadata':
+            $id = $large;
+            $body = $large;
+            $budget = 2_200_000;
+            break;
+        default:
+            throw new \LogicException('Unknown test profile.');
+    }
+
+    $message = new Message($id, $type, $body, $headers);
+    $codec = codec(new MessageLimits(1_048_576, $budget, 1_100_000, 3));
+    $reject = static function () use ($codec, $message): void {
+        try {
+            $codec->encode($message);
+        } catch (InvalidMessageException) {
+            return;
+        }
+
+        throw new \RuntimeException('Expected an over-budget message to be rejected.');
+    };
+    $reject();
+
+    $baseline = memory_get_usage(false);
+    memory_reset_peak_usage();
+    $reject();
+    $allocated = memory_get_peak_usage(false) - $baseline;
+
+    expect($allocated)->toBeLessThan(256 * 1024);
+})->with(['id', 'type', 'headers', 'combined metadata', 'body and metadata']);
+
+it('accepts a minimal envelope at the exact byte budget even when its application header values are empty', function (): void {
+    $headers = new Headers(['a' => '', 'z' => '']);
+    $message = new Message('x', new MessageType('a', 1), '', $headers);
+    $expected = '{"format":"componenta.queue","version":1,"id":"x","type":"a","schemaVersion":1,"headers":{"a":"","z":""},"bodyBase64":""}';
+    $bytes = strlen($expected) + strlen('content-type') + strlen(WIRE_CONTENT_TYPE);
+    $accepted = codec(new MessageLimits(1, $bytes, 128, 3));
+
+    expect($accepted->encode($message)->body)->toBe($expected)
+        ->and($accepted->decode(raw($expected)))->toEqual($message)
+        ->and(fn () => codec(new MessageLimits(1, $bytes - 1, 128, 3))->encode($message))->toThrow(InvalidMessageException::class);
+});
