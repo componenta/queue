@@ -282,3 +282,46 @@ After implementation, record which scenarios executed, the exact environment and
 remaining limitations. Classify divergence as missing, partial, contradictory or
 unrequested behavior and correct its owning source. A syntax check, test count,
 coverage percentage or benchmark number alone is not the completion criterion.
+
+## 8. Shared Redis integration — 2026-12-12
+
+The migration belongs to `refactor/unify-redis-delivery`, not `main`.
+The adapter uses the shared `RedisExecutorInterface`, script executor and
+keyspace contracts from `componenta/redis`; the former closure executor
+contract is removed. CI verifies the provisional ^1.0 dependency against
+the exact Redis source revision `a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2`.
+No package release is implied by this integration.
+
+Evidence:
+
+- RED: [48969710118](https://github.com/componenta/queue/actions/runs/48969710118),
+  five new contract tests failed against the legacy closure seam; 328 existing
+  tests passed.
+- GREEN behavior: [48969869655](https://github.com/componenta/queue/actions/runs/48969869655),
+  all 333 tests and static analysis passed; the remaining formatting violation
+  was corrected before the acceptance run.
+- Acceptance: [48970140444](https://github.com/componenta/queue/actions/runs/48970140444),
+  revision `5365e8122f46e95c348b3f1fd22f2e838ce333e0`. All three Redis
+  environments (6.2, 7.4 and 8.4) passed: 335 tests, 4524 assertions,
+  PHPStan, coding style, examples, coverage and mutation commands.
+- The complete Queue source reports 95.9% line coverage and an 81.95%
+  mutation score in each environment (1107 tested, 171 untested,
+  75 uncovered and 10 timeouts). The earlier baseline
+  [48795019433](https://github.com/componenta/queue/actions/runs/48795019433)
+  reported 95.5% line coverage and 80.97% mutation score. The mutation
+  denominators differ. These figures do not measure the shared Redis
+  dependency, and passing the existing CI does not establish a 90% mutation gate.
+
+The persisted key names, hash tag, stream/group semantics and Lua program
+bytes are unchanged. Commands and scripts now supply explicit keys and
+operation effects. Only a structured BUSYGROUP error is treated as an
+existing group; arbitrary error text is not sufficient. Confirmed nonexecution
+is distinguished from an indeterminate outcome. The integration suite checks
+the execution metadata and verifies that a definite settlement failure leaves
+the delivery active for a subsequent valid settlement. No automatic replay is
+introduced for an unknown mutation outcome.
+
+Remaining gates: investigate surviving, uncovered and timed-out mutations;
+complete independent shared Redis quality verification and a controlled
+performance comparison. Predis integration here is standalone Redis, not a
+claim of Queue cluster support. No main-branch merge or release was performed.
