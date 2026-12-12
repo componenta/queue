@@ -24,6 +24,12 @@ jobs:
       COMPONENTA_TEST_REDIS_PORT: '6379'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/redis
+          ref: a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2
+          path: .integration-redis
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5.13'
@@ -31,7 +37,14 @@ jobs:
           coverage: pcov
           tools: composer:v2
       - run: composer validate --strict
-      - run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Configure exact unpublished Redis dependency
+        run: |
+          set -euo pipefail
+          test "$(git -C .integration-redis rev-parse HEAD)" = "a22ada5e8ba8c0077f62d67ca4dc8962f410ecd2"
+          composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
+          composer update --no-interaction --prefer-dist --no-progress
+          diff -qr .integration-redis/src vendor/componenta/redis/src
+          composer check-platform-reqs
       - run: composer check
       - run: php examples/basic.php
       - run: composer coverage

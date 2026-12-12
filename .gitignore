@@ -10,3 +10,5 @@ vendor/
 /composer.lock
 /composer.dev.json
 /composer.dev.lock
+
+/.integration-redis/
