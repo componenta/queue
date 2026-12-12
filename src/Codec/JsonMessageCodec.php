@@ -39,7 +39,11 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
         }
 
         $applicationHeaderBytes = $this->headerBytes($message->headers);
-        $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);
+        static $rawHeaders = null;
+        if (!$rawHeaders instanceof Headers) {
+            $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);
+        }
+
         $headerBytes = $this->headerBytes($rawHeaders);
         $wireBudget = $this->remainingWireBudget($headerBytes);
         $base64Groups = intdiv($bodyLength, 3) + ($bodyLength % 3 === 0 ? 0 : 1);

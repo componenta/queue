@@ -679,10 +679,16 @@ not replayed by another close.
 Runtime: PHP 8.5.13, Predis 3.8.0 and the unchanged exact shared Redis source
 at `5b6419b`. The transport double remains only at the approved external
 Redis execution boundary; the script bridge, Queue and delivery are real.
-Lua, stored fields and wire formats are unchanged. The earlier mutation
-percentages remain attached to their own revisions until the new complete
-CI matrix is observed. No exclusions, runner timeouts or quality thresholds
-were changed.
+Lua, stored fields and wire formats are unchanged. Published correction
+`45d537112c3ea83456f5c5c1dff564295457ac37` passed
+[all four CI jobs](https://github.com/componenta/queue/actions/runs/48986217036),
+including Redis 6.2/7.4/8.4 and the paired migration benchmark. Each server
+job passed 461 tests / 4,990 assertions with 99.0% line coverage. Mutation
+results remain 1,282 detected, 90 untested, 66 uncovered and seven timeouts
+out of 1,445: strict detected/generated is 88.72%; Pest's 89.20% includes
+the timeouts. The strict 90% target remains open, requiring 19 additional
+detections at this denominator. No exclusions, runner timeouts or quality
+thresholds were changed.
 
 ### Independent time-contract check
 
@@ -696,3 +702,123 @@ matched. The 244 overflowing transitions were rejected while preserving
 active or recoverable state. This supplementary check found no new temporal
 regression and does not change the official mutation score; no private
 state inspection or replacement of owned modules was used.
+
+## Bounded mapped-header reuse — 2026-12-12
+
+Profiling identified repeated construction and validation of the identical
+transport `content-type` Headers in `JsonMessageCodec::encode()`. Encoding now
+lazily shares one function-local, final readonly Headers value. The cache holds
+only that fixed string map: no message, codec, limits, callback or application
+context. It has a fixed size in a long-running worker. Its initialization stays
+after the existing body and application-header checks; raw-header and wire
+budgets are still evaluated on every call against that codec's limits.
+
+The final initializer uses `static $rawHeaders = null` followed by an
+`instanceof Headers` initialization branch. The shorter direct-static prototype
+passed runtime tests, but the project's unchanged PHPStan MAX configuration
+reported an implicit mixed type. The final control flow establishes the real
+type without assertions, inline type overrides, suppressions or analysis
+configuration changes. The prototype's measurements are identified separately
+below; they are not measurements of the final source.
+
+One public regression uses literal expected JSON and header values across
+multiple messages, a reused codec, a clone, a restored codec and independent
+header/wire limits. The same final assertions passed on the preceding source
+and candidate: 86 codec tests / 849 assertions. This is a behavior-preserving
+optimization with GREEN baseline evidence, not a claimed bug-fix RED.
+
+The codec's instance properties and native snapshot representation are
+preserved. Sharing changes the identity of mapped Headers between results;
+fresh identity is not a public promise. Native serialization of an arbitrary
+larger object graph containing several RawMessages may encode shared references
+differently. Compatibility claims here concern JSON wire bytes, header values,
+codec snapshots and public behavior, not arbitrary serialized object graphs.
+
+`benchmarks/compare-codec-headers.py` accepts explicit `--php`, `--baseline`,
+`--candidate` and `--output` paths. It alternates separate PHP processes, records
+source/runtime identities and all raw samples, and checks a complete envelope
+against an independent native-JSON byte oracle. Its fresh-codec profile starts
+after the fixed value has been initialized and is not a cold-process benchmark.
+
+Baseline is `45d537112c3ea83456f5c5c1dff564295457ac37`; its codec SHA-256 is
+`7990f9208afcfd5520f6ffc632f33daeab0acb6081ab7a568eb1639bb6e63aae`.
+Final candidate codec SHA-256 is
+`5e8dacde3c8e3c08a864d7d516b0a0c89f2a4b3e99b2705825357eaab82009b0`.
+Timing runs use PHP 8.5.13 CLI with CLI OPcache disabled. Independent lifecycle
+checks on this exact candidate passed reuse, cloning, native round trips and
+encoding/decoding from the preceding source's snapshot. The serialized codec
+remains byte-identical at 253 bytes in that fixture.
+
+Equal warmed batches of 10,000 retained values were measured with
+`memory_get_usage(false)`, after equal warmup and cycle collection:
+
+| Retained batch | Baseline | Final candidate | Difference per entry |
+| --- | ---: | ---: | ---: |
+| 10,000 codecs | 826,296 B | 826,296 B | 0 B |
+| 10,000 mapped RawMessages | 11,786,296 B | 7,466,296 B | -432 B |
+
+The single fixed Headers is initialized before measurement. These are batch
+allocation deltas in this runtime, not absolute object sizes, RSS savings or
+a claim that all queued messages remain in PHP memory.
+
+Final-source timing: five alternating process pairs, five samples per process,
+1,000 warmup operations; 20,000 encodes per sample for 256 B and 3,000 for
+64 KiB. Ratios divide each candidate process's median by its paired baseline's
+median; values below one favor the candidate.
+
+| Final-source profile | Median paired ratio | Range across pairs |
+| --- | ---: | ---: |
+| Reused codec, 256 B | 0.8968 | 0.7215–1.1130 |
+| Reused codec, 64 KiB | 0.9499 | 0.7685–1.3857 |
+| Fresh codec after shared-value warmup, 256 B | 0.9471 | 0.5441–1.5542 |
+
+Every profile crosses one, so this series does not establish a stable latency
+percentage. The bounded retained-allocation reduction is the accepted benefit.
+All exact-byte, mapped-header, source-hash and paired-runtime checks passed.
+
+Earlier direct-static prototype `8236797ffed4b86ab1c100f20f3e703b4811ca18ebd9e21c86bc4e99bc738da1`
+showed paired encode medians 0.7833/1.0076/0.7541 for those profiles; a noisier
+repeat gave 0.7844/1.2569/0.7680. Its first-call cold-process ratio was 1.0612
+over 25 pairs. Both series were retained, including the apparent slowdowns;
+the initial small-message result is not a final-source speedup claim.
+
+The prototype was also measured against the same preceding Queue source using
+real Redis publish/receive/decode/ack round trips. Five pairs of 300 samples
+gave median mean-latency ratios 0.9425 (256 B) and 1.3216 (64 KiB). A separate
+quiet-window check of nine pairs of 1,000 samples verified the loaded codec's
+file and SHA-256, then gave 0.9376 and 0.9959. The original 64 KiB slowdown did
+not reproduce. Both publish and unchanged consume phases varied substantially;
+the specific cause of this nonstationarity is not established. These 42,000
+measured round trips preserved messages and settlement invariants, but do not
+prove either an end-to-end speedup or a stable regression.
+
+A final-source round-trip run used the same Redis 7.4.2 instance, Predis 3.8.0,
+50 warmup deliveries and five alternating pairs of 500 samples per payload.
+Only the codec source differed from `45d5371`; loaded source identity and
+SHA-256 were checked. All 10,000 measured round trips preserved exact messages,
+delivery counters, acknowledgement and empty final pending/work state.
+
+| Final-source round trips | Median paired mean-latency ratio | Pair range | Median PHP process CPU ratio |
+| --- | ---: | ---: | ---: |
+| 256 B | 0.9086 | 0.3202–1.2626 | 1.0635 |
+| 64 KiB | 1.0517 | 0.4885–2.2975 | 1.1567 |
+
+Process CPU includes startup and warmup. These noisy results establish neither
+a Queue latency nor a CPU improvement; the allocation result is not promoted
+into either claim. No further repetitions were selected for a favorable score.
+
+Reproduce the codec-only comparison from the repository with its reviewed
+dependencies installed:
+
+```bash
+git show 45d537112c3ea83456f5c5c1dff564295457ac37:src/Codec/JsonMessageCodec.php > /tmp/queue-codec-baseline.php
+python3 benchmarks/compare-codec-headers.py --php php --baseline /tmp/queue-codec-baseline.php --output /tmp/queue-codec-comparison.json
+```
+
+Complete local acceptance on the exact final source passed 462 tests / 5,005
+assertions with no skips, PHPStan MAX, coding style, platform requirements and
+the basic example. Every installed shared Redis source file still matches the
+reviewed `5b6419b` source by SHA-256. Independent source/interface review found
+no blocker. The new optimization's CI and mutation results must be attached to
+its own published revision; earlier mutation numbers above are not relabeled.
+Only the unification branch is changed; no main merge or release.

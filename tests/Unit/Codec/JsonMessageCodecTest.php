@@ -80,6 +80,40 @@ it('encodes the declared key order and bytewise-sorted headers deterministically
         ->and(codec()->encode($reordered)->body)->toBe($encoded->body);
 });
 
+it('preserves mapped wire data across codec reuse and independent limits', function (): void {
+    $first = new Message('a', new MessageType('job.run', 1), "\0\xff", new Headers([
+        'x-z' => 'last',
+        'x-a' => 'first',
+    ]));
+    $second = new Message('b', new MessageType('job.run', 2), 'later');
+    $firstWire = '{"format":"componenta.queue","version":1,"id":"a","type":"job.run","schemaVersion":1,"headers":{"x-a":"first","x-z":"last"},"bodyBase64":"AP8="}';
+    $secondWire = '{"format":"componenta.queue","version":1,"id":"b","type":"job.run","schemaVersion":2,"headers":{},"bodyBase64":"bGF0ZXI="}';
+    $mappedHeaders = ['content-type' => WIRE_CONTENT_TYPE];
+    $shared = codec();
+    $heldFirst = $shared->encode($first);
+    $restored = unserialize(serialize($shared));
+
+    expect($restored)->toBeInstanceOf(JsonMessageCodec::class);
+
+    foreach ([$shared, clone $shared, $restored] as $variant) {
+        $later = $variant->encode($second);
+
+        expect($later->body)->toBe($secondWire)
+            ->and($later->headers->values)->toBe($mappedHeaders)
+            ->and($variant->encode($first)->body)->toBe($firstWire);
+    }
+
+    $wireBytes = strlen($secondWire) + strlen('content-type') + strlen(WIRE_CONTENT_TYPE);
+    $smallHeaders = codec(new MessageLimits(100, 4096, 1, 3));
+    $smallWire = codec(new MessageLimits(100, $wireBytes - 1, 128, 3));
+
+    expect(fn () => $smallHeaders->encode($second))->toThrow(InvalidMessageException::class)
+        ->and(fn () => $smallWire->encode($second))->toThrow(InvalidMessageException::class)
+        ->and($shared->encode($second)->body)->toBe($secondWire)
+        ->and($heldFirst->body)->toBe($firstWire)
+        ->and($heldFirst->headers->values)->toBe($mappedHeaders);
+});
+
 it('encodes empty headers as an object and accepts permitted whitespace and member order', function (): void {
     $encoded = codec()->encode(new Message('message-1', new MessageType('invoice.generate', 1), ''));
     $reordered = raw(' { "bodyBase64": "", "headers": {}, "schemaVersion": 1, "type": "invoice.generate", "id": "message-1", "version": 1, "format": "componenta.queue" } ');
