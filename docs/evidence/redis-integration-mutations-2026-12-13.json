@@ -11,7 +11,7 @@
     "raw_log_sha256": "8d2e53ece2615552d078d8fcacc12c844b218db672460902446e7279ceaeefa2"
   },
   "scope": "All 92 UNTESTED records from the cited exact source and CI run. The 66 UNCOVERED and seven timeout entries remain separate and are not reclassified here.",
-  "method": "Read-only review of exact mutant patch/context, reachable source paths, public specification and existing test behavior. This record includes no mutation replay or new execution and is not a formal equivalence proof.",
+  "method": "Initial source review of exact mutant patch/context, reachable source paths, public specification and existing behavior. Later public test executions and exact-CI observations are recorded explicitly in follow-up sections. No local mutation replay or formal equivalence proof.",
   "follow_up_review": {
     "date": "2026-12-13",
     "scope": "Source-level review of only the two backoff numeric-cast records, using Queue c7473c5b and the official PHP 8.5.13 Zend sources. No production edit, new test, mutation replay or benchmark.",
@@ -84,46 +84,48 @@
     "timeouts": 7,
     "strict_percent": 88.65199449793673
   },
-  "verdict": "No additional supported public behavior candidate promoted beyond the separately verified input-date and live-pagination characterizations.",
+  "verdict": "Public native timestamp-loss boundaries are now characterized; two entries have qualified inferred detection in exact CI, while thirteen remain open. Original snapshot counts and raw entries are preserved; later counts and inference limits are in native_time_boundary_follow_up.",
   "limits": [
     "All 92 IDs, paths, lines, operators and exact patch lines were checked against the cited raw CI log.",
-    "Fifteen entries remain open without a sufficient independent public oracle after the separately recorded two-entry source follow-up. They are neither detected nor proved equivalent.",
+    "Thirteen entries remain open: ten timing, one native false-result reconstruction, and two codec preallocation guards. They are neither detected nor proved equivalent.",
     "Twenty-four entries retain earlier dispositions without new execution; one concerns repeated allocation of immutable headers.",
     "Source/specification reasoning is not manual mutation credit and does not remove any generated entry from the denominator.",
     "The dated inventory belongs to the source/run above; the earlier 91-entry inventory is retained as a separate historical record.",
-    "The new characterization sensitivity controls are documented separately and are not generated Pest mutations."
+    "Follow-up GREEN characterizations are not historical RED. No local mutation replay was run; the later normal CI supplies observed aggregate counts and qualified per-ID inferences."
   ],
   "review_status_counts": {
     "not_promoted_source_review": 52,
-    "open_not_proved": 15,
     "prior_disposition_not_retested": 24,
-    "allocation_only_not_functional_detection": 1
+    "open_not_proved": 13,
+    "allocation_only_not_functional_detection": 1,
+    "inferred_detected_exact_ci": 2
   },
   "review_counts": {
+    "redis_finished_callback": 1,
     "redis_snapshot_public_outcome": 6,
     "redis_optional_slots": 2,
-    "redis_finished_callback": 1,
-    "redis_timing_proof_open": 10,
     "opaque_identity_prior_disposition": 8,
+    "redis_timing_proof_open": 10,
     "unhanded_delivery_prior_disposition": 1,
-    "diagnostic_text_prior_disposition": 12,
-    "pagination_complexity_prior_disposition": 1,
+    "codec_cached_header_allocation": 1,
+    "codec_validated_and_final_guards": 14,
     "header_budget_prior_disposition": 1,
-    "backoff_cap_prior_disposition": 1,
+    "codec_preallocation_guards_open": 2,
+    "diagnostic_text_prior_disposition": 12,
     "inmemory_private_key_layout": 2,
     "inmemory_reachable_entry_invariants": 3,
     "inmemory_retry_candidate_membership": 1,
+    "pagination_complexity_prior_disposition": 1,
     "inmemory_authenticated_cursor_producer": 13,
-    "inmemory_closed_session_guard": 2,
-    "inmemory_default_wait": 1,
     "time_microsecond_numeric_cast": 1,
-    "time_native_reconstruction_open": 3,
+    "time_native_reconstruction_timestamp_loss": 2,
+    "time_native_reconstruction_open": 1,
+    "inmemory_default_wait": 1,
+    "inmemory_closed_session_guard": 2,
     "backoff_integrality_predicate": 2,
     "backoff_numeric_casts_open": 2,
-    "backoff_unused_final_square": 2,
-    "codec_cached_header_allocation": 1,
-    "codec_preallocation_guards_open": 2,
-    "codec_validated_and_final_guards": 14
+    "backoff_cap_prior_disposition": 1,
+    "backoff_unused_final_square": 2
   },
   "groups": {
     "redis_snapshot_public_outcome": {
@@ -256,7 +258,7 @@
     },
     "time_native_reconstruction_open": {
       "status": "open_not_proved",
-      "reason": "These alter the defensive check after native U.u reconstruction. No supported native date/duration witness for false/loss after the preceding range guard was established. Existing edge tests are finite evidence, not a proof over all platform states; no internal fake date or new direct Time seam proposed.",
+      "reason": "The remaining FalseToTrue variant changes only the false-result check. The new native timestamp-loss case returns a DateTimeImmutable object and is still rejected by its timestamp check. No supported native input for createFromFormat returning false after the range guard has been established; the latest exact CI still explicitly reports this ID UNTESTED.",
       "evidence": [
         "src/InMemory/Internal/Time.php::after",
         "tests/Unit/InMemoryTimeTest.php"
@@ -310,6 +312,16 @@
       "reason": "Full diffs were checked against json_validate, fixed envelope validation, final wire-size admission and canonical base64 re-encoding. Early minima cannot admit a complete envelope at the changed equality boundary; null/false lookup markers retain isset membership; quote/depth state is dominated by validated JSON syntax; scalar member names do not change with associative decoding or the shown depth changes. No independent new public failure witness established.",
       "evidence": [
         "src/Codec/JsonMessageCodec.php::encode/decode/decodeBody/rejectDuplicateMemberNames"
+      ]
+    },
+    "time_native_reconstruction_timestamp_loss": {
+      "status": "inferred_detected_exact_ci",
+      "reason": "The native -9999999 year can produce timestamp-only loss during U.u reconstruction. Public publication/retry/renewal cases now observe exact eligibility/expiry or rejection without partial effect. Across all three exact CI profiles only these two IDs leave UNTESTED, detected rises by two, UNCOVERED is unchanged and timeout stays seven. The compact reporter does not print individual TESTED verdicts; see the qualified inference and its limits in native_time_boundary_follow_up.",
+      "evidence": [
+        "tests/Integration/InMemory/NativeTimeReconstructionTest.php",
+        "https://github.com/componenta/queue/actions/runs/49118166165",
+        "https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/timelib.h#L382",
+        "https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/parse_date.re#L2722"
       ]
     }
   },
@@ -1992,7 +2004,7 @@
         "           }",
         "           return $instant;"
       ],
-      "review_group": "time_native_reconstruction_open"
+      "review_group": "time_native_reconstruction_timestamp_loss"
     },
     {
       "id": "548775c3ea9f8ce5",
@@ -2013,7 +2025,7 @@
         "           }",
         "           return $instant;"
       ],
-      "review_group": "time_native_reconstruction_open"
+      "review_group": "time_native_reconstruction_timestamp_loss"
     },
     {
       "id": "0c3b8609ff1f8850",
@@ -2246,5 +2258,173 @@
       ],
       "review_group": "backoff_unused_final_square"
     }
-  ]
+  ],
+  "native_time_boundary_follow_up": {
+    "date": "2026-12-13",
+    "scope": "Public native timestamp-loss characterization and read-only acceptance of the normal exact-commit CI; no local mutation replay or manual detection credit.",
+    "previous_inventory": {
+      "commit": "c363bf32070e6eb1369b4964cd8dd036e7aaf772",
+      "path": "docs/evidence/redis-integration-mutations-2026-12-13.json",
+      "sha256": "744c7cfa1ccfd626370693a7c65d73ca83c613357ca3ab872ad9c88c8a55aa19",
+      "review_status_counts": {
+        "not_promoted_source_review": 52,
+        "open_not_proved": 15,
+        "prior_disposition_not_retested": 24,
+        "allocation_only_not_functional_detection": 1
+      },
+      "review_counts": {
+        "redis_snapshot_public_outcome": 6,
+        "redis_optional_slots": 2,
+        "redis_finished_callback": 1,
+        "redis_timing_proof_open": 10,
+        "opaque_identity_prior_disposition": 8,
+        "unhanded_delivery_prior_disposition": 1,
+        "diagnostic_text_prior_disposition": 12,
+        "pagination_complexity_prior_disposition": 1,
+        "header_budget_prior_disposition": 1,
+        "backoff_cap_prior_disposition": 1,
+        "inmemory_private_key_layout": 2,
+        "inmemory_reachable_entry_invariants": 3,
+        "inmemory_retry_candidate_membership": 1,
+        "inmemory_authenticated_cursor_producer": 13,
+        "inmemory_closed_session_guard": 2,
+        "inmemory_default_wait": 1,
+        "time_microsecond_numeric_cast": 1,
+        "time_native_reconstruction_open": 3,
+        "backoff_integrality_predicate": 2,
+        "backoff_numeric_casts_open": 2,
+        "backoff_unused_final_square": 2,
+        "codec_cached_header_allocation": 1,
+        "codec_preallocation_guards_open": 2,
+        "codec_validated_and_final_guards": 14
+      },
+      "verdict": "No additional supported public behavior candidate promoted beyond the separately verified input-date and live-pagination characterizations.",
+      "limits": [
+        "All 92 IDs, paths, lines, operators and exact patch lines were checked against the cited raw CI log.",
+        "Fifteen entries remain open without a sufficient independent public oracle after the separately recorded two-entry source follow-up. They are neither detected nor proved equivalent.",
+        "Twenty-four entries retain earlier dispositions without new execution; one concerns repeated allocation of immutable headers.",
+        "Source/specification reasoning is not manual mutation credit and does not remove any generated entry from the denominator.",
+        "The dated inventory belongs to the source/run above; the earlier 91-entry inventory is retained as a separate historical record.",
+        "The new characterization sensitivity controls are documented separately and are not generated Pest mutations."
+      ]
+    },
+    "tests_commit": "8d3e47107d9eb47199419914ed79d1c7cf51edc8",
+    "run": 49118166165,
+    "run_url": "https://github.com/componenta/queue/actions/runs/49118166165",
+    "source_tree": "1c97d8bf258ffcc7fda8b938f15b6107c3054396",
+    "source_unchanged": true,
+    "observed_counts": {
+      "generated": 1454,
+      "detected": 1291,
+      "untested": 90,
+      "uncovered": 66,
+      "timeouts": 7,
+      "strict_percent": 88.78954607977991
+    },
+    "functional_acceptance": {
+      "tests": 499,
+      "assertions": 5203,
+      "coverage_percent": 99.1,
+      "jobs_passed": 4,
+      "attempt": 1,
+      "skipped": 0
+    },
+    "time_mutation_assessments": [
+      {
+        "profile": "core (6.2)",
+        "job_id": 151093132238,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      },
+      {
+        "profile": "core (7.4)",
+        "job_id": 151093132586,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      },
+      {
+        "profile": "core (8.4)",
+        "job_id": 151093132519,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      }
+    ],
+    "acceptance_sha256": "1a4dd7a846b154e4a83f245133b8b14c1dee772a5bf17601cd20a2dad67edc4d",
+    "limits": [
+      "The compact formatter does not print individual TESTED or TIMEOUT verdicts. The two individual detections are qualified inferences from reconciled aggregate counts, complete explicit ID sets and the reviewed timing profile/runner; no assertion-level killed record is invented.",
+      "The false-result variant remains explicitly UNTESTED; this native object with a changed timestamp does not make createFromFormat return false.",
+      "The native tests permit future exact reconstruction; only the ordinary epoch controls require success. The sentinel case also permits rejection without a partial state change.",
+      "The original source, raw-log provenance, 92 entries and snapshot official_counts below remain historical. This follow-up contains the later exact-CI counts."
+    ]
+  },
+  "official_counts_scope": "Original 0b0de047 / run49103369121 snapshot; later verified totals are in native_time_boundary_follow_up.observed_counts."
 }

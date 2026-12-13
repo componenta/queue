@@ -1531,3 +1531,96 @@ new production defect, local mutation replay or official detection increase
 is claimed here. The preceding official mutation result remains anchored to
 its earlier CI; the next exact-commit push run determines any changed counts.
 
+## Native-boundary CI and plain JSON member decoding — 2026-12-13
+
+The preceding test-only revision
+[`8d3e47107d9eb47199419914ed79d1c7cf51edc8`](https://github.com/componenta/queue/commit/8d3e47107d9eb47199419914ed79d1c7cf51edc8)
+passed all four jobs in
+[CI 49118166165](https://github.com/componenta/queue/actions/runs/49118166165),
+push attempt one. Redis 6.2.24, 7.4.12 and 8.4.10 on PHP 8.5.13 each reported
+499 cases / 5,203 assertions, zero skips, 99.1% line coverage, PHPStan without
+errors and zero style changes in 109 files. The normal migration benchmark
+also passed; it does not establish a performance change for that test-only
+revision.
+
+| Official mutation result | Before `8d3e471` | At `8d3e471` |
+| --- | ---: | ---: |
+| Generated | 1,454 | 1,454 |
+| Detected | 1,289 | 1,291 |
+| UNTESTED | 92 | 90 |
+| UNCOVERED | 66 | 66 |
+| Timeout | 7 | 7 |
+| Strict detected/generated | 88.6519945% | 88.7895461% |
+
+Complete explicit UNTESTED sets differ only by `a432e8df49377ba4` and
+`548775c3ea9f8ce5`. The third native false-result variant remains explicitly
+UNTESTED. The compact reporter does not print individual TESTED or TIMEOUT
+verdicts. The two detections are therefore qualified inferences from the full
+ID-set reconciliation, unchanged generated source, aggregate counts and the
+reviewed profile/timeout behavior, rather than fabricated per-ID TESTED lines.
+The profile inference assumes ordinary wall-clock progression and supplies
+no assertion-level mutation failure. No manual credit, local mutation replay
+or exclusion was added.
+
+The [dated inventory](evidence/redis-integration-mutations-2026-12-13.json)
+preserves its original source, raw-log provenance, 92 entries and snapshot
+official counts. Its new native-boundary follow-up anchors the later results
+to the exact revision above. The review now has 52 source-review dispositions,
+24 prior dispositions, 13 open entries, one allocation-only difference and
+two qualified inferred detections. The thirteen open entries are ten timing,
+one native false-result and two codec preallocation cases. At the `8d3e471`
+denominator, eighteen further detections would be needed for strict 90%.
+
+### Private decoder optimization
+
+After the existing whole-document json_validate check, the member-name scan
+now records whether each string contains an escape. A plain name uses the
+bytes between its validated quotes directly. Escaped names still use the same
+native json_decode operation, flags and depth. The marker resets for every
+string, including values, so an escaped value cannot affect the following
+member name.
+
+Root/header name validation, decoded duplicate detection, decoded header-name
+budgets, object/array guards and the point of whole-envelope materialization
+retain their previous order. Encode and public signatures are unchanged.
+The complete production change is confined to JsonMessageCodec.php, whose
+measured final SHA256 is
+`e2a40087990897998b3d0878b9e6f39b3bd2852ee93ae4d2c0af1e54f54352f1`.
+
+The existing codec suite first passed 86 cases / 849 assertions against the
+exact candidate snapshot. After transfer to the production path, the complete
+suite passed 499 cases / 5,203 assertions using an owned disposable Redis 7.4.2.
+PHPStan MAX reported no errors. The final style gate found zero changes in
+110 files, including the new benchmark worker. No production fix or new codec
+behavior test was invented to manufacture a RED/GREEN history.
+
+The [reproduction method](../benchmarks/codec-member-decode.md) and
+[complete paired timing projection](evidence/codec-member-decode-comparison-2026-12-13.json)
+retain two comparisons, each with nine alternating pairs in four bounded valid
+profiles, 72 fresh PHP processes and 216 timed batches. The second comparison
+was required after the repository style gate expanded only the benchmark
+closure's use list. Protocol, fixtures, timer and candidate were unchanged;
+the first result is retained rather than discarded. The final run measures
+the exact publishable source and benchmark files.
+
+| Final warm decode profile | Median paired candidate/baseline | Range | Faster pairs |
+| --- | ---: | ---: | ---: |
+| 256-byte body, 3 plain headers | 0.92982 | 0.88331–1.01470 | 6/9 |
+| 256-byte body, 3 escaped header/root names | 0.98792 | 0.85875–1.06071 | 6/9 |
+| 256-byte body, 32 plain headers | 0.88468 | 0.79686–0.97799 | 9/9 |
+| 65,536-byte body, 3 plain headers | 0.96901 | 0.73744–1.20437 | 5/9 |
+
+These are medians of paired ratios, not ratios of separate timing medians.
+All nine plain 32-header pairs improved in both comparisons. The small
+three-header profile also has a favorable median, with individual contrary
+pairs. No stable improvement is claimed for escaped names or large bodies.
+Host scheduling, CPU scaling and temperature were not controlled; there is
+no confidence interval, speed gate, memory, cold-start or Redis/network
+latency claim. Existing correctness tests and ordinary independent source,
+fixture and numeric-result reviews supply separate evidence; the benchmark
+is not a general parser-equivalence proof.
+
+Both codec preallocation records remain open. The next normal exact-candidate
+CI determines the new source's own generated/detected counts; the earlier
+`8d3e471` counts above are not silently attributed to this source revision.
+
