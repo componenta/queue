@@ -1624,3 +1624,64 @@ Both codec preallocation records remain open. The next normal exact-candidate
 CI determines the new source's own generated/detected counts; the earlier
 `8d3e471` counts above are not silently attributed to this source revision.
 
+## Retry response-loss and delayed-refusal recovery — 2026-12-13
+
+The preceding codec revision b9fcc767839ca35075a28cace9126d86871d1eaa passed
+all four jobs in [CI 49119993153](https://github.com/componenta/queue/actions/runs/49119993153).
+Each Redis 6.2.24, 7.4.12 and 8.4.10 profile reported 499 cases / 5,203
+assertions, 99.1% line coverage and 1,301 detected / 1,465 generated mutations.
+The strict score is 88.8054608%, with 91 UNTESTED, 66 UNCOVERED and seven
+timeouts. Its [central checkpoint](https://github.com/componenta/redis/blob/4f0c9395fda6cee4350c021c65e17c5da55488e4/docs/evidence/queue-codec-ci-2026-12-13.json)
+preserves the source change, codec-ID mappings and qualified correspondences.
+These are the preceding exact revision's results, not a result inferred for
+the following test additions.
+
+Two further public integration cases exercise retry recovery on an owned
+loopback Redis. The existing external wrapper delegates the complete real
+command, then simulates loss of its reply. After an accepted retry(0), the
+original caller receives Indeterminate, its receiver is closed, and a new
+receiver retrieves and acknowledges the successor. This verifies recovery
+when a replacement message was actually created; the earlier lost-ACK case
+only exercised removal of the source work. It does not reproduce a network
+failure or promise global exactly-once delivery.
+
+The second case uses the existing real-server wrong-type destination fixture
+at the delayed key. Redis refuses the delayed retry's ZADD, the public outcome
+is NotApplied, and the same original delivery remains usable. After removing
+the fixture obstruction, its retry(0) succeeds. Both cases verify raw body and
+headers, retryCount=1, deliveryCount=2, successor acknowledgement and a following
+idle poll. The rejected attempt does not add a scheduled retry. No diagnostic
+wording, private method sequence or internal object-identity assertion is used.
+
+The existing RedisQueueTest baseline passed 11 cases / 121 assertions. The
+lost-reply case then passed 1 / 12, followed by the refusal case at 1 / 11;
+the final integration file passed 13 / 144. All four runs used independent
+owned Redis 7.4.2 instances with PHP 8.5.13, Pest 4.7.8 and PHPUnit 12.5.33,
+with no errors, failures or skipped cases. Both new cases were GREEN on the
+existing production implementation; no historical RED or production fix is
+claimed. The test-file SHA256 is
+2669eb73218777b78d39de855e916c38940fdacfa88272c22fdce814ddc87308.
+
+Final local acceptance passed 501 cases / 5,226 assertions, PHPStan MAX,
+strict Composer validation and zero style changes in all 110 files. Tracked
+inputs stayed unchanged during these gates. Only this record and the existing
+integration test file change. Source remains at tree
+fd316a894bd64759fa3aea33f9257d96dd9aaa3d; Lua, dependencies, configuration,
+runner gates and public contracts are unchanged. The ordinary candidate CI
+must supply its own coverage and mutation results; no local mutation replay
+or manual detection credit was used.
+
+Read-only review of the prior 66 UNCOVERED records found declarations:
+31 Store constants, two Redis Receiver defaults, nine codec constants, six
+interface default arguments, sixteen InMemory constants/defaults and two
+Worker flags. Their count alone does not establish 66 missing executable
+behavior branches. The new cases strengthen public SETTLE recovery evidence
+without an advance claim about any mutation ID. The ten open timing records
+also remain open after review: existing early-return and bounded-wait contracts
+do not justify adding a minimum wait, fixed cadence or provider-call count.
+The two preallocation entries remain outside this slice.
+
+PHP Pro, Pest Testing, the verified original TDD snapshot and Design Software
+Interfaces guided the contract and fixture review. All work remains on
+refactor/unify-redis-delivery, without a main merge or release.
+
