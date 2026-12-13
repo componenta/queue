@@ -316,6 +316,54 @@ test('consumer cleanup failure retains its cause and cannot revive or replay a c
     'local pre-dispatch validation' => [new InvalidArgumentException('Local validation rejected cleanup before dispatch.'), OperationOutcome::NotApplied],
 ]);
 
+test('failed cleanup immediately revokes the active delivery and keeps repeated close local', function (
+    Throwable $failure,
+    OperationOutcome $outcome,
+    string $exception,
+): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', $failure],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+
+    try {
+        $delivery = $receiver->receive();
+        if ($delivery === null) {
+            throw new LogicException('Expected the configured Redis reservation to produce a delivery.');
+        }
+        $observed = null;
+        try {
+            $receiver->close();
+        } catch (TransportException $error) {
+            $observed = $error;
+        }
+        $requestsAfterClose = $executor->requests;
+
+        expect($observed)->toBeInstanceOf($exception)
+            ->and($observed->outcome)->toBe($outcome)
+            ->and($observed->getPrevious())->toBe($failure)
+            ->and(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class)
+            ->and(fn () => $delivery->retry(0))->toThrow(DeliveryStateException::class)
+            ->and(fn () => $delivery->fail(new FailureDetails(FailureReason::Rejected)))->toThrow(DeliveryStateException::class)
+            ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class)
+            ->and($executor->requests)->toBe($requestsAfterClose);
+
+        $receiver->close();
+        expect($executor->requests)->toBe($requestsAfterClose);
+    } catch (Throwable $primary) {
+        try {
+            $receiver->close();
+        } catch (Throwable) {
+            // Cleanup must not replace the first failure of this contract check.
+        }
+        throw $primary;
+    }
+})->with([
+    'cleanup was not dispatched' => [new RedisNotExecutedException('Not sent.'), OperationOutcome::NotApplied, TransportException::class],
+    'cleanup outcome is unknown' => [new RedisIndeterminateException('Lost reply.'), OperationOutcome::Indeterminate, IndeterminateOperationException::class],
+]);
+
 test('closing a receiver before its first poll never dispatches cleanup', function (): void {
     $executor = new QueueRedisReplySequence([]);
     $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();

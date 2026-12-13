@@ -1168,3 +1168,71 @@ scope. The preceding revision's nine-detection gap cannot be carried forward
 without the new denominator. No exclusions, timeout credit, score thresholds,
 runner changes or exact error-text assertions were introduced. Only the Queue
 unification branch changes; no main merge or release is part of this repair.
+
+## Active delivery cleanup failures — 2026-12-13
+
+The preceding `ebf632f9e38987617b632d82513f777d4ee36309` passed
+[CI 49100127929](https://github.com/componenta/queue/actions/runs/49100127929),
+all four jobs: each Redis 6.2/7.4/8.4 profile passed 485 tests / 5,103
+assertions and 99.0% line coverage. Its complete mutation scope was 1,289
+detected, 92 untested, 66 uncovered and seven timeouts out of 1,454; strict
+88.65%, versus Pest's 89.13% including timeouts. The new twelve survivors
+relative to its parent concern diagnostic concatenation in the immutable-value
+write guard. They remain in the denominator.
+
+This test-only follow-up closes a distinct lifecycle gap. Existing cases
+covered idle-session cleanup failure and successful cleanup of an active
+delivery separately. The specification requires revoking a local active
+delivery before fallible cleanup, even when cleanup fails. One new test uses
+two external RedisExecutor failures: a proven pre-dispatch rejection and an
+indeterminate outcome. It verifies the public exception class, outcome and
+original cause, then checks that acknowledge, valid retry, failure capture and
+receive are rejected without further I/O **before** any second close call.
+Only afterwards does it check repeated close. Requests are compared with the
+snapshot after the first failed close, without requiring a fixed overall
+reservation/maintenance call count. Best-effort cleanup cannot replace a
+primary test failure.
+
+| Local check | Observed result |
+| --- | --- |
+| Unchanged delivery contract file | 88 passed / 363 assertions |
+| New two-row case, first execution | 2 passed / 18 assertions |
+| Complete delivery contract file | 90 passed / 381 assertions |
+| Complete `composer check` | 487 passed / 5,121 assertions, no skips; PHPStan MAX passed |
+| Coding style | No changes required in 108 files |
+
+The new case was GREEN on the existing implementation. It is not a historical
+production bug fix or a fabricated RED/GREEN sequence. Independent ordinary
+review confirmed the public oracle, its position before repeated close and
+the following isolated sensitivity check.
+
+A scratch copy of Receiver moved only active-delivery invalidation after the
+fallible consumer cleanup. The closed-session and cleanup-attempt guards
+remained before cleanup. A separate bootstrap selected that source copy;
+tracked production source and test bytes were never changed for the probe.
+
+| Same-test-byte sensitivity run | Observed result |
+| --- | --- |
+| Four preceding idle-failure/active-success cases on the faulty ordering | 4 passed / 24 assertions |
+| New two-row case on the faulty ordering | 2 failed / 8 assertions |
+| New two-row case on the original source | 2 passed / 18 assertions |
+
+Both fault cases fail at the first disposition: acknowledge attempts more
+external Redis work and produces an indeterminate transport error instead of
+the required local DeliveryStateException. The fault run stops there; it does
+not independently demonstrate sensitivity of each later retry/fail assertion.
+This is an isolated source-ordering counterexample, not a generated Pest mutant
+or manual credit in the official mutation numerator. The case establishes local
+lifecycle/error behavior through the external executor seam, not a new proof of
+server-side pending-entry retention during a real network failure.
+
+Final delivery-test SHA-256 is
+`ecee774c4629e9ef72546ea13c002d9186a96e3a70355145140e8f0ce8fff89d`;
+Receiver remains
+`c8476d829b316d739c80d0ea49ec09e0d1d95662f8f8b3fde20fc6475ec32593`.
+All 102 source/test/manifest/XML hashes stayed unchanged during final local
+acceptance on PHP 8.5.13 and disposable Redis 7.4.2. The original TDD snapshot
+again verified all five files at `f72828b1963140a33111a18bb3c4c64ebac305bc`.
+Production `src` tree remains `1c97d8bf258ffcc7fda8b938f15b6107c3054396`;
+dependencies, thresholds and workflows are unchanged. The new published CI
+must be read separately before assigning any mutation improvement to this test.
