@@ -270,6 +270,36 @@ final class RedisQueueTest extends TestCase
         self::assertSame('rejected', $failed['reason']);
     }
 
+    public function testRefusedDelayedRetryKeepsTheSameDeliveryAvailableForRecovery(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $raw = $delivery->raw();
+        $this->command('SET', $this->delayed, 'unavailable retry destination');
+
+        try {
+            $delivery->retry(60_000);
+            self::fail('A rejected delayed retry must be reported.');
+        } catch (TransportException $error) {
+            self::assertSame(OperationOutcome::NotApplied, $error->outcome);
+        }
+
+        $this->command('DEL', $this->delayed);
+        $delivery->retry(0);
+        $successor = $receiver->receive();
+        self::assertNotNull($successor);
+        self::assertSame($raw->body, $successor->raw()->body);
+        self::assertSame($raw->headers->values, $successor->raw()->headers->values);
+        self::assertSame(1, $successor->metadata()->retryCount);
+        self::assertSame(2, $successor->metadata()->deliveryCount);
+        $successor->acknowledge();
+        self::assertNull($receiver->receive());
+        $receiver->close();
+    }
+
     public function testCrashRecoveryLimitCapturesTheUnfinishedMessage(): void
     {
         $queue = $this->queue(maxDeliveries: 1);
@@ -303,6 +333,38 @@ final class RedisQueueTest extends TestCase
 
         self::assertNull($queue->receiver()->receive());
         self::assertSame(0, $this->command('XLEN', $this->failed));
+        $this->expectException(ReceiverClosedException::class);
+        $receiver->receive();
+    }
+
+    public function testLostRetryResponseLeavesTheSuccessorRecoverableByANewReceiver(): void
+    {
+        $queue = $this->queue();
+        $queue->publisher()->publish($this->message());
+        $receiver = $queue->receiver();
+        $delivery = $receiver->receive();
+        self::assertNotNull($delivery);
+        $raw = $delivery->raw();
+        $this->loseReply = true;
+
+        try {
+            $delivery->retry(0);
+            self::fail('A lost retry response must remain indeterminate.');
+        } catch (IndeterminateOperationException $error) {
+            self::assertSame(OperationOutcome::Indeterminate, $error->outcome);
+        }
+
+        $recovery = $queue->receiver();
+        $successor = $recovery->receive();
+        self::assertNotNull($successor);
+        self::assertSame($raw->body, $successor->raw()->body);
+        self::assertSame($raw->headers->values, $successor->raw()->headers->values);
+        self::assertSame(1, $successor->metadata()->retryCount);
+        self::assertSame(2, $successor->metadata()->deliveryCount);
+        $successor->acknowledge();
+        self::assertNull($recovery->receive());
+        $recovery->close();
+
         $this->expectException(ReceiverClosedException::class);
         $receiver->receive();
     }
