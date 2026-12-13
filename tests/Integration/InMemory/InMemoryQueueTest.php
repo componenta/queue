@@ -292,6 +292,40 @@ it('provides scoped keyset pages and immutable failed-message snapshots', functi
         ->toThrow(\InvalidArgumentException::class);
 });
 
+it('continues live pending pages after returned and unreturned failures are discarded', function (): void {
+    [$queue] = queue();
+    $receiver = $queue->receiver();
+    try {
+        foreach (['page-a', 'page-b', 'page-c', 'page-d'] as $id) {
+            $queue->publisher()->publish(message($id));
+            $delivery = $receiver->receive();
+            expect($delivery)->not->toBeNull();
+            $delivery->fail(new FailureDetails(FailureReason::Handler));
+        }
+    } finally {
+        $receiver->close();
+    }
+
+    $store = $queue->failures();
+    $failureIds = [];
+    foreach ($store->page(new FailureQuery(4, status: FailureStatus::Pending))->items as $item) {
+        $failureIds[$item->messageId] = $item->failureId;
+    }
+    expect(array_keys($failureIds))->toBe(['page-a', 'page-b', 'page-c', 'page-d']);
+
+    $first = $store->page(new FailureQuery(1, status: FailureStatus::Pending));
+    expect(array_map(fn ($item) => $item->messageId, $first->items))->toBe(['page-a'])
+        ->and($first->nextCursor)->not->toBeNull();
+
+    $store->discard($failureIds['page-a']);
+    $store->discard($failureIds['page-b']);
+    expect($store->find($failureIds['page-a'])?->summary->status)->toBe(FailureStatus::Discarded)
+        ->and($store->find($failureIds['page-b'])?->summary->status)->toBe(FailureStatus::Discarded);
+
+    $continuation = $store->page(new FailureQuery(2, $first->nextCursor, FailureStatus::Pending));
+    expect(array_map(fn ($item) => $item->messageId, $continuation->items))->toBe(['page-c', 'page-d']);
+});
+
 it('redrives one new generation idempotently and never resurrects older failure history', function (): void {
     [$queue, $clock] = queue();
     $queue->publisher()->publish(message());

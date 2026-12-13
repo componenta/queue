@@ -71,6 +71,19 @@ it('copies date values instead of retaining a mutable subclass', function (): vo
         ->and($lease->expiresAt)->not->toBe($date);
 });
 
+it('preserves date snapshots when the caller reinitializes the original input date', function (
+    Closure $make,
+    string $dateProperty,
+): void {
+    $date = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $value = $make($date);
+
+    $date->__construct('2030-01-02T03:04:05.654321', new DateTimeZone('UTC'));
+
+    expect($value->{$dateProperty}->format('Y-m-d\\TH:i:s.uP e'))
+        ->toBe('2026-11-27T12:34:56.123456+01:00 Europe/Berlin');
+})->with('queue date values');
+
 it('preserves lease expiry precision and timezone after a caller reinitializes the returned date', function (): void {
     $expiry = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
     $originalTimestamp = $expiry->format('U.u');

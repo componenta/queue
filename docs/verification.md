@@ -1236,3 +1236,122 @@ again verified all five files at `f72828b1963140a33111a18bb3c4c64ebac305bc`.
 Production `src` tree remains `1c97d8bf258ffcc7fda8b938f15b6107c3054396`;
 dependencies, thresholds and workflows are unchanged. The new published CI
 must be read separately before assigning any mutation improvement to this test.
+
+## Input dates and live failure-page continuation — 2026-12-13
+
+The preceding test-only revision
+`0b0de047d07d1e3f545dd52065716d7923944d7b` passed
+[CI 49103369121](https://github.com/componenta/queue/actions/runs/49103369121):
+all four jobs, including Redis 6.2/7.4/8.4 and the paired migration benchmark.
+Each core profile passed 487 tests / 5,121 assertions with no skips, PHPStan
+MAX, coding style and 99.0% PHP line coverage. Its full mutation result stayed
+at 1,289 detected, 92 untested, 66 uncovered and seven timeouts out of 1,454.
+All untested/uncovered IDs and shown changes matched its parent. Strict 88.65%
+credits no timeouts; the 90% target remains twenty detections away at that
+denominator.
+
+### Isolation of original date inputs
+
+One test uses the existing dataset of DeliveryMetadata::receivedAt,
+LeaseSnapshot::expiresAt and FailureSummary::failedAt. After constructing a
+real value, the caller reinitializes the original native DateTimeImmutable
+with a different date and UTC timezone. Reading the public value must still
+produce the independent literal
+`2026-11-27T12:34:56.123456+01:00 Europe/Berlin`. This observes the original
+instant, microsecond precision, offset and timezone without requiring object
+identity, a private field or a particular copying mechanism.
+
+The preceding test changed a DateTimeImmutable subclass's extra property;
+the outgoing-date tests changed returned date objects. Neither established
+isolation from reinitialization of the original native input. The existing
+production implementation already preserves that boundary.
+
+| Date-value check | Result |
+| --- | --- |
+| Unchanged value-contract file | 27 passed / 118 assertions |
+| New dataset, first execution | 3 passed / 3 assertions |
+| Final value-contract file | 30 passed / 121 assertions |
+
+An isolated sensitivity control replaced only the input-copy assignment in
+scratch copies of the three value classes with retention of the input object.
+Output getters remained unchanged. With the final test bytes, all 27 preceding
+cases still passed and all three new cases failed on the public date literal:
+2030 UTC was observed instead of the original 2026 Berlin snapshot. The same
+final test bytes passed on the actual source. Tracked production was never
+edited for the control.
+
+### Live filtered continuation after status changes
+
+The new scenario uses the public InMemoryQueue publisher, receiver and failure
+store. It creates failures A, B, C and D through successive publication,
+receipt and failure operations. The first Pending page returns A. Before
+continuing, the caller discards both the already returned A and the not-yet-
+returned B and confirms their statuses through find(). Continuing from the
+original cursor must return C and D in stable storage order.
+
+Failure IDs are obtained from public summaries and used unchanged; expected
+logical message IDs are test-owned literals. The cursor is neither inspected
+nor reconstructed. Removing A from the filter exercises a change behind the
+continuation position; removing B exercises a change ahead. This follows the
+specification's live keyset semantics rather than introducing a repeatable
+snapshot or an additional FIFO transport guarantee. Discard changes eligibility
+and status; this scenario does not physically delete retained history.
+
+Independent review removed a draft assertion requiring nextCursor to be null
+after the full final page. The specification does not require exact lookahead
+at that boundary; the existing portable contract requires null only on a
+partial final page. The accepted test checks C,D without adding an exhaustion
+policy. Historical draft evidence remains separate from the final test hash.
+
+| InMemory check | Result |
+| --- | --- |
+| Unchanged integration file | 41 passed / 177 assertions |
+| Original draft, already GREEN | 1 passed / 11 assertions |
+| Final narrowed case | 1 passed / 10 assertions |
+| Final integration file | 42 passed / 187 assertions |
+
+A scratch-only Store control returned an empty continuation when the cursor's
+anchor no longer matched the current status filter. The two preceding scoped
+and sparse-filter pagination cases still passed (12 assertions). The final new
+case failed on C,D versus an empty result (10 assertions) and passed on the
+real source with unchanged test bytes. This control demonstrates the new
+oracle's sensitivity to an invalid anchor-status dependency.
+
+RedisQueue has publisher/receiver capabilities and retains failures in a Redis
+stream; it does not expose FailedMessageStoreInterface. This new pagination
+check therefore verifies InMemoryQueue, not a Redis failure-store API or
+PostgreSQL runtime. All four new cases were GREEN on the existing implementation.
+The two isolated controls are not historical production RED, generated Pest
+mutations, or manual detection credit.
+
+### Local acceptance and current survivor review
+
+Complete composer check passed **491 tests / 5,134 assertions**, no skips,
+PHPStan MAX and coding style (zero changes in 108 files). Runtime was PHP
+8.5.13, Pest 4.7.8, PHPUnit 12.5.33 and owned loopback Redis 7.4.2. All 102
+source/test/manifest/XML hashes stayed unchanged during this final gate.
+Final ValueContractsTest SHA256 is
+`538f59f834f12a3c659c36fdef4564a43a450c662ee32e8341caa0cd8fd9aa77`;
+InMemoryQueueTest is
+`884c383b0ec30bf9bc9b64f9133741043816a053e5a475f5722c6b3b2efeba33`.
+Production `src` tree remains
+`1c97d8bf258ffcc7fda8b938f15b6107c3054396`.
+
+The [dated survivor inventory](evidence/redis-integration-mutations-2026-12-13.json)
+records all 92 exact UNTESTED IDs, paths, operators and patch/context from the
+cited parent CI. Read-only review found no additional supported public test
+candidate beyond these two characterizations. Seventeen entries remain open:
+ten timing variants, three native date-reconstruction checks, two backoff
+numeric casts and two early JSON materialization guards. Fifty were not
+promoted after source/contract review, 24 retain earlier dispositions without
+new execution, and one concerns immutable-header allocation. None is newly
+declared detected or removed from the denominator. This is not a formal
+equivalence proof; the older 91-entry inventory remains historical evidence
+for its own revision. The new published full CI result remains a separate gate.
+
+PHP Pro 1.1.3, Pest Testing 1.4.5, Design Software Interfaces 1.1.1 and the
+verified original TDD snapshot guided the work. All five locked original files
+matched; independent ordinary reviews covered both final public oracles and
+the control evidence. No external review-skill certification is claimed.
+Production, dependencies, thresholds and workflows are unchanged. Work remains
+on refactor/unify-redis-delivery; no main merge or release was performed.
