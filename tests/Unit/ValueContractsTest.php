@@ -12,6 +12,40 @@ use Componenta\Queue\FailureStatus;
 use Componenta\Queue\FailureSummary;
 use Componenta\Queue\LeaseSnapshot;
 
+function queueDateValueProjection(object $value, string $dateProperty): array
+{
+    $fields = get_object_vars($value);
+    $date = $fields[$dateProperty];
+    $fields[$dateProperty] = [
+        'timestamp' => $date->format('U.u'),
+        'timezone' => $date->getTimezone()->getName(),
+    ];
+    ksort($fields);
+
+    return $fields;
+}
+
+dataset('queue date values', [
+    'delivery metadata' => [
+        static fn (DateTimeImmutable $date): DeliveryMetadata => new DeliveryMetadata('jobs', 2, 3, CountAccuracy::Exact, $date),
+        'receivedAt',
+        ['source' => 'jobs', 'retryCount' => 2, 'deliveryCount' => 3, 'countAccuracy' => CountAccuracy::Exact],
+        ['source' => 'other', 'retryCount' => 3, 'deliveryCount' => 4, 'countAccuracy' => CountAccuracy::Approximate],
+    ],
+    'lease snapshot' => [
+        static fn (DateTimeImmutable $date): LeaseSnapshot => new LeaseSnapshot($date),
+        'expiresAt',
+        [],
+        [],
+    ],
+    'failure summary' => [
+        static fn (DateTimeImmutable $date): FailureSummary => new FailureSummary('f1', 'jobs', 'm1', $date, FailureReason::Handler, FailureStatus::Pending),
+        'failedAt',
+        ['failureId' => 'f1', 'source' => 'jobs', 'messageId' => 'm1', 'reason' => FailureReason::Handler, 'status' => FailureStatus::Pending],
+        ['failureId' => 'f2', 'source' => 'other', 'messageId' => 'm2', 'reason' => FailureReason::Rejected, 'status' => FailureStatus::Discarded],
+    ],
+]);
+
 it('rejects inconsistent or invalid delivery counters', function (int $retry, ?int $deliveries, string $accuracy): void {
     expect(fn () => new DeliveryMetadata('jobs', $retry, $deliveries, CountAccuracy::from($accuracy), new DateTimeImmutable()))
         ->toThrow(InvalidArgumentException::class);
@@ -36,6 +70,103 @@ it('copies date values instead of retaining a mutable subclass', function (): vo
         ->and($metadata->receivedAt->format('c'))->toBe('2026-11-27T12:00:00+02:00')
         ->and($lease->expiresAt)->not->toBe($date);
 });
+
+it('preserves lease expiry precision and timezone after a caller reinitializes the returned date', function (): void {
+    $expiry = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $originalTimestamp = $expiry->format('U.u');
+    $lease = new LeaseSnapshot($expiry);
+    $date = $lease->expiresAt;
+
+    $date->__construct('2030-01-02T03:04:05.654321+00:00');
+
+    expect($lease->expiresAt->format('U.u'))->toBe($originalTimestamp)
+        ->and($lease->expiresAt->getTimezone()->getName())->toBe('Europe/Berlin');
+});
+
+it('preserves failure timestamp precision and timezone after a caller reinitializes the returned date', function (): void {
+    $failedAt = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $originalTimestamp = $failedAt->format('U.u');
+    $summary = new FailureSummary('f1', 'jobs', 'm1', $failedAt, FailureReason::Handler, FailureStatus::Pending);
+    $date = $summary->failedAt;
+
+    $date->__construct('2030-01-02T03:04:05.654321+00:00');
+
+    expect($summary->failedAt->format('U.u'))->toBe($originalTimestamp)
+        ->and($summary->failedAt->getTimezone()->getName())->toBe('Europe/Berlin');
+});
+
+it('preserves immutable date value fields through cloning and native serialization', function (
+    Closure $make,
+    string $dateProperty,
+    array $fields,
+    array $replacementFields,
+    string $copyMethod,
+): void {
+    $date = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $expected = $fields + [$dateProperty => ['timestamp' => $date->format('U.u'), 'timezone' => 'Europe/Berlin']];
+    ksort($expected);
+    $value = $make($date);
+    $copy = $copyMethod === 'clone' ? clone $value : unserialize(serialize($value));
+
+    expect(queueDateValueProjection($copy, $dateProperty))->toBe($expected);
+    $returnedDate = $copy->{$dateProperty};
+    $returnedDate->__construct('2030-01-02T03:04:05.654321+00:00');
+
+    expect(queueDateValueProjection($copy, $dateProperty))->toBe($expected)
+        ->and(queueDateValueProjection($value, $dateProperty))->toBe($expected);
+})->with('queue date values')->with(['clone', 'native serialization']);
+
+it('preserves date value public names and data in PHP and decoded JSON projections', function (
+    Closure $make,
+    string $dateProperty,
+    array $fields,
+    array $replacementFields,
+): void {
+    $date = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $value = $make($date);
+    $expected = $fields + [$dateProperty => ['timestamp' => $date->format('U.u'), 'timezone' => 'Europe/Berlin']];
+    ksort($expected);
+    $expectedJson = array_map(static fn (mixed $field): mixed => $field instanceof BackedEnum ? $field->value : $field, $fields);
+    $expectedJson[$dateProperty] = ['date' => '2026-11-27 12:34:56.123456', 'timezone_type' => 3, 'timezone' => 'Europe/Berlin'];
+    $decoded = json_decode(json_encode($value, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+    ksort($expectedJson[$dateProperty]);
+    ksort($decoded[$dateProperty]);
+    ksort($expectedJson);
+    ksort($decoded);
+
+    expect(queueDateValueProjection($value, $dateProperty))->toBe($expected)
+        ->and($decoded)->toBe($expectedJson);
+})->with('queue date values');
+
+it('rejects public writes and preserves date value snapshots on constructor reentry', function (
+    Closure $make,
+    string $dateProperty,
+    array $fields,
+    array $replacementFields,
+): void {
+    $date = new DateTimeImmutable('2026-11-27T12:34:56.123456', new DateTimeZone('Europe/Berlin'));
+    $expected = $fields + [$dateProperty => ['timestamp' => $date->format('U.u'), 'timezone' => 'Europe/Berlin']];
+    ksort($expected);
+    $value = $make($date);
+    $replacementDate = new DateTimeImmutable('2030-01-02T03:04:05.654321+00:00');
+    foreach ([$dateProperty => $replacementDate, ...$replacementFields, 'extra' => 'new field'] as $name => $replacement) {
+        expect(function () use ($value, $name, $replacement): void {
+            $value->{$name} = $replacement;
+        })->toThrow(Error::class);
+        expect(queueDateValueProjection($value, $dateProperty))->toBe($expected);
+    }
+    expect(function () use ($value, $dateProperty): void {
+        unset($value->{$dateProperty});
+    })->toThrow(Error::class);
+    expect(queueDateValueProjection($value, $dateProperty))->toBe($expected);
+
+    try {
+        $value->__construct(...[$dateProperty => $replacementDate, ...$replacementFields]);
+    } catch (Error) {
+        // Reentry may reject the write or leave the existing snapshot unchanged.
+    }
+    expect(queueDateValueProjection($value, $dateProperty))->toBe($expected);
+})->with('queue date values');
 
 it('takes a failure page snapshot even when the input contains references', function (): void {
     $item = new FailureSummary('f1', 'jobs', 'm1', new DateTimeImmutable(), FailureReason::Handler, FailureStatus::Pending);

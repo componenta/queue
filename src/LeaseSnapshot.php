@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Componenta\Queue;
 
+use Componenta\Queue\Internal\RejectsPropertyWrites;
 use DateTimeImmutable;
 
-final readonly class LeaseSnapshot
+final class LeaseSnapshot
 {
-    public DateTimeImmutable $expiresAt;
+    use RejectsPropertyWrites;
+
+    private readonly DateTimeImmutable $expiresAtSnapshot;
+
+    public DateTimeImmutable $expiresAt {
+        get => DateTimeImmutable::createFromInterface($this->expiresAtSnapshot);
+    }
 
     public function __construct(DateTimeImmutable $expiresAt)
     {
-        $this->expiresAt = DateTimeImmutable::createFromInterface($expiresAt);
+        $this->expiresAtSnapshot = DateTimeImmutable::createFromInterface($expiresAt);
     }
 }

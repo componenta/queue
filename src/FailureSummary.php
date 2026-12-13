@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace Componenta\Queue;
 
+use Componenta\Queue\Internal\RejectsPropertyWrites;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-final readonly class FailureSummary
+final class FailureSummary
 {
-    public DateTimeImmutable $failedAt;
+    use RejectsPropertyWrites;
+
+    private readonly DateTimeImmutable $failedAtSnapshot;
+
+    public DateTimeImmutable $failedAt {
+        get => DateTimeImmutable::createFromInterface($this->failedAtSnapshot);
+    }
 
     public function __construct(
-        public string $failureId,
-        public string $source,
-        public ?string $messageId,
+        public readonly string $failureId,
+        public readonly string $source,
+        public readonly ?string $messageId,
         DateTimeImmutable $failedAt,
-        public FailureReason $reason,
-        public FailureStatus $status,
+        public readonly FailureReason $reason,
+        public readonly FailureStatus $status,
     ) {
         if ($failureId === '' || $source === '' || $messageId === '') {
             throw new InvalidArgumentException('Failure and source identifiers, and a known message identifier, must be non-empty.');
         }
-        $this->failedAt = DateTimeImmutable::createFromInterface($failedAt);
+        $this->failedAtSnapshot = DateTimeImmutable::createFromInterface($failedAt);
     }
 }

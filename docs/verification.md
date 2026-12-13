@@ -1058,3 +1058,113 @@ disposable Redis 7.4.2: **470 tests / 5,034 assertions**, no skips, PHPStan MAX
 without errors and zero style changes required in 107 files. No production,
 dependency, runner or threshold change accompanies this test-only slice. Its
 published CI and full mutation result must be evaluated on the new revision.
+
+## Immutable date snapshots — 2026-12-13
+
+The preceding test-only revision `ff86deec8d762bd5b178a27f4d8061429f54351d`
+passed [all four CI jobs](https://github.com/componenta/queue/actions/runs/49029932324):
+470 tests / 5,034 assertions, no skips and 99.0% line coverage on each Redis
+6.2/7.4/8.4 profile. Its complete mutation result was 1,289 detected out of
+1,442 generated, with 80 untested, 66 uncovered and seven timeouts. Strict
+detected/generated was 89.39%; Pest's 89.88% includes the timeouts.
+
+The next public-contract review found one shared snapshot defect in
+`DeliveryMetadata`, `LeaseSnapshot` and `FailureSummary`. Construction copied
+incoming dates, but a public read returned the retained native
+`DateTimeImmutable` object. Reinitializing that returned object changed the
+supposedly immutable owner's timestamp. The Redis delivery test observed both
+a retained metadata value and a later `DeliveryInterface::metadata()` read;
+acknowledgement and receiver cleanup completed before its assertions.
+
+The repair keeps the existing constructor parameter names, order, types and
+validation, and the typed public date property names. Each date has private
+readonly backing state and a virtual get-only property returning a native
+copy. Other fields remain individually readonly; unknown or inaccessible
+writes are rejected. No new value interface, transport wrapper or duplicated
+adapter implementation is introduced. This fixes the shared value boundary
+used by Redis and the other Queue implementations.
+
+PHP [does not allow readonly property hooks](https://www.php.net/manual/en/language.oop5.property-hooks.php), so these three classes
+are now final classes with readonly stored state rather than readonly classes.
+Public reads preserve the instant, microseconds and timezone. They allocate a
+date copy; this correctness repair is not presented as a speed optimization.
+Native serialization uses a different internal field layout. The supported
+new-object round trip is checked separately; no old native payload compatibility
+or versioned native persistence format is claimed. Raw private-state inspection
+is outside the public accessor contract. Message codec and Redis wire formats,
+settlement authority and dependency requirements are unchanged.
+
+### Sequential TDD evidence
+
+The unchanged starting source first passed the full local suite, 470 / 5,034,
+and the Redis delivery contract file, 87 / 361. Each following regression was
+added and run before changing its corresponding production value class.
+
+| Public regression | Intended RED | Same assertions after the minimal repair |
+| --- | --- | --- |
+| Redis delivery's held and repeated metadata reads | 1 failed / 1 assertion: retained timestamp changed | 1 passed / 2 assertions |
+| Lease expiry retains precision and named timezone | 1 failed / 1 assertion: expiry changed | 1 passed / 2 assertions |
+| Failure summary retains precision and named timezone | 1 failed / 1 assertion: failure timestamp changed | 1 passed / 2 assertions |
+
+The failures were value mismatches, not exceptions from the date constructor,
+test infrastructure, acknowledgement or cleanup. Assertions were not relaxed
+after RED. The same test-file SHA-256 was retained within each pair:
+
+- Redis delivery: `2578a7f6211c352520ffcd026ef1244fe87bb6b3c7d0416c7054b7c4510f568b`.
+- Lease value slice: `a9370ba2414dea93d5e4b88e6bb2a9d0337b8b83155a30dd261d5308efaacb0d`.
+- Failure value slice: `a9bc60c3020bb786bede8b8bc20bd5a1978a64f98e13564e987ad790a53cd900`.
+
+After all three repairs, the full suite passed 473 tests / 5,040 assertions.
+Supplemental compatibility checks are separate from these genuine RED/GREEN
+pairs; already-passing characterization is not counted as another bug fix.
+
+Twelve additional dataset cases, all GREEN on their first run, cover the three
+values without duplicating transport scenarios. Ordinary clone and same-version
+native serialization round trips retain all public data and date isolation;
+public PHP enumeration and decoded JSON retain the field names and values.
+Writes to the date, other readonly fields and a dynamic property, plus date
+`unset`, are rejected without changing the snapshot. Replacement values have
+valid types, so a type error cannot stand in for proof of readonly behavior.
+Constructor reentry permits either an Error or a successful no-op and checks
+only that the original public snapshot remains intact. No fixed reentry-error
+policy, object identity, field ordering, private representation or serialized
+bytes are asserted.
+
+These controls added 63 assertions: the complete pre-refactor suite passed
+485 / 5,103. The three identical write guards were then consolidated into the
+internal `RejectsPropertyWrites` trait. With the tests unchanged, the combined
+value and Redis delivery contract files passed 115 / 481 after that refactor.
+
+### Final local acceptance
+
+| Check on the final source and unchanged tests | Result |
+| --- | --- |
+| Complete `composer check`, disposable Redis 7.4.2 | 485 passed / 5,103 assertions, no skips; PHPStan MAX without errors |
+| Coding style | No changes required in 108 files |
+| Separate complete PCOV run | 485 / 5,103; 99.0% total line coverage |
+| All four changed production files | 100% line coverage each |
+| Manifest, installed platform, basic example | Passed |
+| Installed source fixture identities | Redis 20/20 files and Clock 29/29 files match their exact CI pins |
+
+All 104 source, test and configuration hashes stayed unchanged throughout
+final acceptance. Final test-file SHA-256 values are
+`2578a7f6211c352520ffcd026ef1244fe87bb6b3c7d0416c7054b7c4510f568b`
+for the Redis delivery file and
+`9cb4d1447aea93595dd8c77cb52a695b8cf7cef1ffcb7497e3a3c6b750b09c40`
+for the value contract file. Runtime was PHP 8.5.13 (the restored December 10
+build, not an assertion of binary identity with earlier sessions), Pest 4.7.8,
+PHPUnit 12.5.33, PCOV 1.0.12 and Predis 3.8.0. Native mbstring and ctype were
+loaded even though Composer's platform report also lists their polyfill
+providers. The exact Redis and Clock dependency pins are unchanged.
+
+PHP Pro 1.1.3, Pest Testing 1.4.5 and Design Software Interfaces 1.1.1 guided
+the repair. All five bundled original TDD files matched the lock at
+`f72828b1963140a33111a18bb3c4c64ebac305bc` before new tests were written.
+Independent ordinary reviews of the production design, final tests and report
+found no blocker; no external review-skill certification is claimed.
+
+The published full mutation result must be assessed against this new production
+scope. The preceding revision's nine-detection gap cannot be carried forward
+without the new denominator. No exclusions, timeout credit, score thresholds,
+runner changes or exact error-text assertions were introduced. Only the Queue
+unification branch changes; no main merge or release is part of this repair.

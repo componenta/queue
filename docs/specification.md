@@ -57,6 +57,8 @@ Durable profiles target at-least-once delivery while their configured storage, r
 
 `Message`, `MessageType`, `Headers`, `RawMessage`, `DeliveryMetadata`, `LeaseSnapshot`, `FailureDetails`, failure read models and decision values are final immutable values. PHP `readonly` alone is insufficient for arrays containing references: construction reconstructs and validates string entries, breaking retained references. No mutable object, resource, closure or arbitrary PHP value is stored in headers.
 
+The date properties `DeliveryMetadata::receivedAt`, `LeaseSnapshot::expiresAt` and `FailureSummary::failedAt` preserve the instant, microseconds and timezone of the input. Public reads return independent native `DateTimeImmutable` values: reinitializing a returned date cannot change the owning snapshot or later reads of it. Constructor inputs are copied as well.
+
 | Value | Fields and meaning |
 | --- | --- |
 | `Message` | `id: string`, `type: MessageType`, `body: string`, `headers: Headers`. Body is opaque bytes, including an empty body. |

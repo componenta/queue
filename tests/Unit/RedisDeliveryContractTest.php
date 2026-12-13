@@ -98,6 +98,36 @@ function queueDeliveryReservation(array $fields, mixed $count): array
     ];
 }
 
+test('delivery metadata retains its received timestamp after a caller reinitializes the returned date', function (): void {
+    $executor = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver();
+
+    try {
+        $delivery = $receiver->receive();
+        if ($delivery === null) {
+            throw new LogicException('Expected the configured Redis reservation to produce a delivery.');
+        }
+        $metadata = $delivery->metadata();
+        $date = $metadata->receivedAt;
+        $originalTimestamp = $date->format('U.u');
+
+        $date->__construct($date->modify('+1 day')->format('Y-m-d\TH:i:s.uP'));
+
+        $heldTimestamp = $metadata->receivedAt->format('U.u');
+        $repeatedTimestamp = $delivery->metadata()->receivedAt->format('U.u');
+        $delivery->acknowledge();
+    } finally {
+        $receiver->close();
+    }
+
+    expect($heldTimestamp)->toBe($originalTimestamp)
+        ->and($repeatedTimestamp)->toBe($originalTimestamp);
+});
+
 test('reclaim returns the actual reserved entry and failure capture preserves original fields and selected diagnostics', function (): void {
     $fields = queueDeliveryFields();
     $entry = queueDeliveryEntry($fields + ['unrelated' => 'not part of the message']);
