@@ -748,6 +748,108 @@ test('a failed receive sleep preserves its original error and permits an explici
         ->and(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class);
 });
 
+test('a clock failure after completed idle work preserves the original error and receiver', function (string $phase): void {
+    $failure = new RuntimeException('The monotonic source became unavailable.');
+    $manual = new ManualMonotonicClock();
+    $clock = new class ($manual, $failure) implements MonotonicClockInterface {
+        public bool $available = true;
+        public bool $failureThrown = false;
+
+        public function __construct(private ManualMonotonicClock $clock, private Throwable $failure)
+        {
+        }
+
+        public function nowNanoseconds(): int|float
+        {
+            if (!$this->available) {
+                $this->failureThrown = true;
+                throw $this->failure;
+            }
+
+            // Progress also when the receiver chooses a zero-length pause.
+            $this->clock->advance(100000);
+
+            return $this->clock->nowNanoseconds();
+        }
+    };
+    $sleeper = new class (new ManualSleeper($manual), static function () use ($clock, $phase): void {
+        if ($phase === 'after successful sleep') {
+            $clock->available = false;
+        }
+    }) implements SleeperInterface {
+        public function __construct(private ManualSleeper $delegate, private Closure $completed)
+        {
+        }
+
+        public function sleepMicroseconds(int $microseconds): void
+        {
+            $this->delegate->sleepMicroseconds($microseconds);
+            if ($microseconds > 0) {
+                ($this->completed)();
+            }
+        }
+    };
+    $executor = new class (static function () use ($clock, $phase): void {
+        if ($phase === 'after empty poll') {
+            $clock->available = false;
+        }
+    }) implements RedisExecutorInterface {
+        public ?QueueRedisReplySequence $availableReplies = null;
+
+        public function __construct(private Closure $emptyRead)
+        {
+        }
+
+        public function execute(string $command, array $arguments, RedisOperationEffect $effect, array $keys = []): string|int|array|null
+        {
+            if ($this->availableReplies !== null) {
+                return $this->availableReplies->execute($command, $arguments, $effect, $keys);
+            }
+            if ($command === 'XREADGROUP') {
+                ($this->emptyRead)();
+
+                return null;
+            }
+
+            return match ($command) {
+                'XGROUP' => 'OK',
+                'EVAL' => 0,
+                'XAUTOCLAIM' => ['0-0', [], []],
+                default => throw new LogicException('Unexpected Redis fixture command: ' . $command),
+            };
+        }
+    };
+    $receiver = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->receiver($clock, $sleeper);
+
+    $observed = null;
+    $result = null;
+    try {
+        $result = $receiver->receive(10);
+    } catch (Throwable $error) {
+        $observed = $error;
+    }
+
+    // Early null is permitted. If the external source actually threw,
+    // that error must escape unchanged instead of becoming idle/unknown.
+    expect($observed)->toBe($clock->failureThrown ? $failure : null)
+        ->and($result)->toBeNull();
+
+    // Work becomes available only after the first call, independently of
+    // how many bounded idle polls or optional pauses that call performed.
+    $executor->availableReplies = new QueueRedisReplySequence([
+        ...queueDeliveryReservation(queueDeliveryFields(), 1),
+        ['EVAL', 1],
+        ['EVAL', 0],
+    ]);
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and(queueDeliveryCodec()->decode($delivery->raw())->id)->toBe('test-operation');
+    $delivery->acknowledge();
+    expect(fn () => $delivery->acknowledge())->toThrow(DeliveryStateException::class);
+    $receiver->close();
+    expect(fn () => $receiver->receive())->toThrow(ReceiverClosedException::class);
+})->with(['after empty poll', 'after successful sleep']);
+
 test('a positive receive budget does not start another poll after the current I/O consumes that budget', function (): void {
     $clock = new ManualMonotonicClock(1_000_000_000);
     $executor = new QueueRedisReplySequence([

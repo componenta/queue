@@ -1442,3 +1442,92 @@ mutation result stays 1,289 detected, 92 UNTESTED, 66 UNCOVERED and seven
 timeouts out of 1,454. Strict detection stays 88.6519945%, with twenty further
 detections required for 90% at this denominator. No manual credit, exclusion,
 timeout credit or threshold change follows from this source review.
+## Native time reconstruction and idle clock failures — 2026-12-13
+
+This test-only follow-up starts from `c363bf32070e6eb1369b4964cd8dd036e7aaf772`.
+It adds six native-date cases through InMemoryQueue and two clock-failure cases
+through RedisQueue::receiver(). Production source remains at tree
+`1c97d8bf258ffcc7fda8b938f15b6107c3054396`; dependencies, workflow, runtime
+thresholds and public interfaces are unchanged.
+
+### Native reconstruction without silent timestamp loss
+
+The reviewed PHP 8.5.13 implementation has a concrete native boundary:
+calendar year -9999999 equals
+[`TIMELIB_UNSET`](https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/timelib.h#L382).
+Integer
+[`DateTimeImmutable::createFromTimestamp()`](https://github.com/php/php-src/blob/php-8.5.13/ext/date/php_date.c#L2825)
+and native interface cloning preserve that instant without parsing a date
+string. The formatted `U.u` path reconstructs its calendar fields, then
+[`timelib_fill_holes()`](https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/parse_date.re#L2722)
+treats that year as absent. The resulting object can have different seconds
+while retaining the requested microseconds. Queue's existing Time guard
+already rejects that loss; this is regression coverage, not a production fix.
+
+The fixture starts at the native integer timestamp `-315631655596801` and
+requests 1000 ms, whose exact target is `-315631655596800`. The target epoch
+was independently derived as -3,653,144,162 Gregorian days times 86,400
+seconds. It is not created by the affected string parser. The existing
+FrozenClock is only the external PSR clock boundary; the queue, codec, dates,
+delivery and lease implementations are real.
+
+`tests/Integration/InMemory/NativeTimeReconstructionTest.php` checks:
+
+- Publication either preserves exact eligibility and raw bytes, or rejects
+  without retaining the ID: another payload under that ID remains publishable.
+- Retry either preserves exact eligibility and raw bytes, or leaves the active
+  delivery usable for retry(0). The accepted successor has retryCount 1 and
+  deliveryCount 2, so the rejected attempt is not silently counted.
+- Renewal either returns the exact requested public expiry, or preserves the
+  original 500 ms lease. Another receiver cannot reclaim one microsecond before
+  the applicable expiry; the original delivery loses authority at that expiry,
+  and its unchanged work remains recoverable afterward.
+
+Successful publication/retry paths also remain unavailable one microsecond
+before their target. An ordinary epoch-crossing control requires success for
+each operation, so the alternative success branches cannot disappear behind
+unconditional rejection. The sentinel case permits a future implementation
+that represents the instant exactly; it does not make the present parser
+limitation a permanent Queue input restriction. Only the tested operation's
+UnsupportedFeatureException selects the rejection branch. Other exceptions
+and later failures cannot masquerade as an allowed refusal.
+
+The native fixture requires 64-bit PHP integers. Its platform guard does not
+skip any case in the actual 64-bit acceptance run. No 32-bit result is claimed.
+The source analysis identifies existing mutation IDs `a432e8df49377ba4` and
+`548775c3ea9f8ce5` as timestamp-only-loss candidates; actual detection must come
+from the normal exact-commit CI. The `0c3b8609ff1f8850` false-result variant is
+not distinguished by this native-object case.
+
+### Clock failure after already confirmed idle work
+
+The Redis cases cover a clock source failing after an empty Redis poll and
+after a successfully completed positive pause. Their executor remains idle
+throughout the first receive and exposes ready replies only after it ends.
+The real ManualMonotonicClock also progresses independently of positive sleep,
+so permissible zero pauses and extra idle polls do not stall the fixture.
+
+If the external clock actually throws, the caller must observe that same
+Throwable. A permitted early null remains valid when that read was never
+attempted. An explicit receive(0) on the same receiver then obtains and settles
+the available delivery. The test specifies no sleep duration, sleep count,
+poll count or Queue object identity. These cases are separate from the ten
+open timing-mutation entries and receive no assumed mutation credit.
+
+### Verification and limits
+
+Each new scenario was executed against unchanged production as it was added.
+The final local suite with a disposable Redis 7.4.2 passed **499 cases / 5,203
+assertions**, including eight added cases and no skipped cases on PHP 8.5.13
+64-bit. PHPStan MAX reported no errors, strict Composer validation passed,
+and the final style check proposed zero changes in 109 files. Inputs remained
+byte-identical throughout their acceptance commands.
+
+Ordinary independent reviews tightened the fixtures to preserve permitted
+early returns and future exact native reconstruction. PHP Pro, Pest Testing,
+the verified original TDD snapshot and Design Software Interfaces were applied.
+These are GREEN characterizations of existing behavior; no historical RED,
+new production defect, local mutation replay or official detection increase
+is claimed here. The preceding official mutation result remains anchored to
+its earlier CI; the next exact-commit push run determines any changed counts.
+
