@@ -4,18 +4,25 @@ declare(strict_types=1);
 
 namespace Componenta\Queue;
 
+use Componenta\Queue\Internal\RejectsPropertyWrites;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-final readonly class DeliveryMetadata
+final class DeliveryMetadata
 {
-    public DateTimeImmutable $receivedAt;
+    use RejectsPropertyWrites;
+
+    private readonly DateTimeImmutable $receivedAtSnapshot;
+
+    public DateTimeImmutable $receivedAt {
+        get => DateTimeImmutable::createFromInterface($this->receivedAtSnapshot);
+    }
 
     public function __construct(
-        public string $source,
-        public int $retryCount,
-        public ?int $deliveryCount,
-        public CountAccuracy $countAccuracy,
+        public readonly string $source,
+        public readonly int $retryCount,
+        public readonly ?int $deliveryCount,
+        public readonly CountAccuracy $countAccuracy,
         DateTimeImmutable $receivedAt,
     ) {
         if ($source === '' || preg_match('//u', $source) !== 1 || preg_match('/\p{Cc}/u', $source) !== 0) {
@@ -24,6 +31,6 @@ final readonly class DeliveryMetadata
         if ($retryCount < 0 || ($countAccuracy === CountAccuracy::Unknown ? $deliveryCount !== null : ($deliveryCount === null || $deliveryCount < 1))) {
             throw new InvalidArgumentException('Delivery counters and accuracy are inconsistent.');
         }
-        $this->receivedAt = DateTimeImmutable::createFromInterface($receivedAt);
+        $this->receivedAtSnapshot = DateTimeImmutable::createFromInterface($receivedAt);
     }
 }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Componenta\Queue\Tests\Integration\Redis;
 
 use Closure;
+use Componenta\Clock\ManualMonotonicClock;
 use Componenta\Clock\MonotonicClock;
+use Componenta\Clock\SleeperInterface;
 use Componenta\Queue\Codec\JsonMessageCodec;
 use Componenta\Queue\CountAccuracy;
 use Componenta\Queue\Exception\DeliveryLostException;
@@ -21,6 +23,8 @@ use Componenta\Queue\MessageLimits;
 use Componenta\Queue\MessageType;
 use Componenta\Queue\OperationOutcome;
 use Componenta\Queue\Redis\RedisQueue;
+use Componenta\Queue\Tests\Support\DeliveryHarness;
+use Componenta\Queue\Tests\Support\PortableDeliveryContract;
 use Componenta\Redis\Exception\RedisNotExecutedException;
 use Componenta\Redis\RedisExecutorInterface;
 use Componenta\Redis\RedisOperationEffect;
@@ -32,6 +36,8 @@ use RuntimeException;
 
 final class RedisQueueTest extends TestCase
 {
+    use PortableDeliveryContract;
+
     private Client $client;
     private PredisExecutor $executor;
     private string $name;
@@ -166,19 +172,34 @@ final class RedisQueueTest extends TestCase
 
     public function testReceiverCapsPausesAndRoundsTheRemainingNanosecondsUp(): void
     {
-        // Keep the native clock and sleep replacements out of other tests.
-        $process = proc_open(
-            [PHP_BINARY, __DIR__ . '/ReceiverWait.php', $this->name],
-            [1 => ['pipe', 'w'], 2 => STDERR],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        $pauses = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        self::assertSame(0, proc_close($process));
+        $clock = new ManualMonotonicClock();
+        $sleeper = new class ($clock) implements SleeperInterface {
+            /** @var list<int> */
+            public array $pauses = [];
 
-        // No sleep for receive(0). Waking 999 ns late leaves 999,001 ns of 21 ms.
-        self::assertSame([[], [20_000, 1_000]], json_decode($pauses, true, flags: JSON_THROW_ON_ERROR));
+            public function __construct(private readonly ManualMonotonicClock $clock)
+            {
+            }
+
+            public function sleepMicroseconds(int $microseconds): void
+            {
+                if (count($this->pauses) >= 2) {
+                    throw new RuntimeException('The receiver exceeded the expected polling budget.');
+                }
+                $this->pauses[] = $microseconds;
+                // Waking 999 ns late leaves 999,001 ns after the first 20 ms pause.
+                $this->clock->advance($microseconds * 1_000 + 999);
+            }
+        };
+        $receiver = $this->queue()->receiver(clock: $clock, sleeper: $sleeper);
+        try {
+            self::assertNull($receiver->receive(0));
+            self::assertSame([], $sleeper->pauses);
+            self::assertNull($receiver->receive(21));
+            self::assertSame([20_000, 1_000], $sleeper->pauses);
+        } finally {
+            $receiver->close();
+        }
     }
 
     public function testWaitingReceiverPromotesWorkThatBecomesDue(): void
@@ -420,6 +441,12 @@ final class RedisQueueTest extends TestCase
         self::assertSame(0, $this->command('XLEN', $this->stream));
         self::assertSame('delivery_limit', $this->failedFields()['reason']);
         $recovery->close();
+    }
+
+    protected function contractQueue(): DeliveryHarness
+    {
+        $queue = $this->queue();
+        return new DeliveryHarness($queue->publisher(), $queue->receiver(...), $this->codec);
     }
 
     private function queue(int $maxDeliveries = 20): RedisQueue

@@ -135,7 +135,7 @@ LUA;
             if ($result !== 0) {
                 throw new UnexpectedValueException('Redis did not confirm consumer cleanup without removing pending work.');
             }
-        } catch (RedisNotExecutedException $error) {
+        } catch (RedisNotExecutedException|InvalidArgumentException $error) {
             throw new TransportException('Redis consumer cleanup was not executed.', previous: $error);
         } catch (Throwable $error) {
             throw new IndeterminateOperationException('Redis consumer cleanup was not confirmed.', $error);
@@ -173,7 +173,7 @@ LUA;
             ) === 1) {
                 return;
             }
-        } catch (RedisNotExecutedException $error) {
+        } catch (RedisNotExecutedException|InvalidArgumentException $error) {
             throw new TransportException('Redis queue publication was not executed.', previous: $error);
         } catch (Throwable $error) {
             throw new IndeterminateOperationException('Redis queue publication was not confirmed.', $error);
@@ -285,7 +285,7 @@ LUA;
                 ],
                 RedisOperationEffect::MayMutate,
             );
-        } catch (RedisNotExecutedException $error) {
+        } catch (RedisNotExecutedException|InvalidArgumentException $error) {
             throw new TransportException('Redis queue settlement was not executed.', previous: $error);
         } catch (Throwable $error) {
             // A Redis script error does not roll back preceding writes.

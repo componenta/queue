@@ -10,19 +10,15 @@ use Componenta\Queue\MessageCodecInterface;
 use Componenta\Queue\PublisherInterface;
 use Componenta\Queue\ReceiverInterface;
 
-final readonly class QueueHarness
+final readonly class QueueHarness extends DeliveryHarness
 {
     /** @param Closure(): ReceiverInterface $receiverFactory */
     public function __construct(
-        public PublisherInterface $publisher,
-        private Closure $receiverFactory,
+        PublisherInterface $publisher,
+        Closure $receiverFactory,
         public FailedMessageStoreInterface $failures,
-        public MessageCodecInterface $codec,
+        MessageCodecInterface $codec,
     ) {
-    }
-
-    public function receiver(): ReceiverInterface
-    {
-        return ($this->receiverFactory)();
+        parent::__construct($publisher, $receiverFactory, $codec);
     }
 }

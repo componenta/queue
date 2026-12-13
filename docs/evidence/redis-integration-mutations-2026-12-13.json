@@ -1,0 +1,2430 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-13",
+  "source": {
+    "repository": "componenta/queue",
+    "commit": "0b0de047d07d1e3f545dd52065716d7923944d7b",
+    "src_tree": "1c97d8bf258ffcc7fda8b938f15b6107c3054396",
+    "run": 49103369121,
+    "job": 151046319127,
+    "run_url": "https://github.com/componenta/queue/actions/runs/49103369121",
+    "raw_log_sha256": "8d2e53ece2615552d078d8fcacc12c844b218db672460902446e7279ceaeefa2"
+  },
+  "scope": "All 92 UNTESTED records from the cited exact source and CI run. The 66 UNCOVERED and seven timeout entries remain separate and are not reclassified here.",
+  "method": "Initial source review of exact mutant patch/context, reachable source paths, public specification and existing behavior. Later public test executions and exact-CI observations are recorded explicitly in follow-up sections. No local mutation replay or formal equivalence proof.",
+  "follow_up_review": {
+    "date": "2026-12-13",
+    "scope": "Source-level review of only the two backoff numeric-cast records, using Queue c7473c5b and the official PHP 8.5.13 Zend sources. No production edit, new test, mutation replay or benchmark.",
+    "reviewed_queue_commit": "c7473c5bc059a83b6fedd09d2883d0b17ece3f9e",
+    "previous_inventory": {
+      "url": "https://github.com/componenta/queue/blob/c7473c5bc059a83b6fedd09d2883d0b17ece3f9e/docs/evidence/redis-integration-mutations-2026-12-13.json",
+      "sha256": "c859d7b498bb6e5909dd5232ef0137c1059dd9fd20f2c06122838e3d182db20b",
+      "review_status_counts": {
+        "not_promoted_source_review": 50,
+        "open_not_proved": 17,
+        "prior_disposition_not_retested": 24,
+        "allocation_only_not_functional_detection": 1
+      }
+    },
+    "runtime_source": {
+      "repository": "php/php-src",
+      "tag": "php-8.5.13",
+      "urls": [
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_operators.c",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_vm_def.h"
+      ],
+      "symbols": [
+        "mul_function_fast",
+        "zend_compare",
+        "ZEND_MUL",
+        "ZEND_ASSIGN_OP",
+        "ZEND_IS_SMALLER_OR_EQUAL"
+      ]
+    },
+    "changes": [
+      {
+        "id": "12d659d368a06911",
+        "from": "open_not_proved",
+        "to": "not_promoted_source_review",
+        "reason": "After early returns, retryOrdinal is at least two and 1 <= initial < maximum <= PHP_INT_MAX. The positive integer exponent necessarily reaches a set bit, so interval is multiplied by float factor before any comparison, final return or public observation. PHP 8.5.13's int-times-double path converts initial to double before the same multiplication as the double-times-double path. Removing the initial cast therefore moves the same conversion to the first multiplication, including rounding above 2^53.",
+        "limits": [
+          "This is reasoning from the reviewed reachable Queue path and PHP 8.5.13 numeric implementation, not a new executed case or mutation detection.",
+          "The argument is scoped to the reviewed 64-bit binary64 numeric model and does not certify every future PHP release, JIT implementation or nonstandard floating-point environment."
+        ]
+      },
+      {
+        "id": "63885d0141a8af7d",
+        "from": "open_not_proved",
+        "to": "not_promoted_source_review",
+        "reason": "At this comparison interval is already a float. PHP 8.5.13's mixed double/integer comparison converts PHP_INT_MAX to double, exactly as the removed explicit cast does. On the reviewed 64-bit binary64 model both compare against 2^63, including the equality and positive-INF cases, before the later int cast. Positive initial and factor, with zero handled earlier, prevent a reachable zero-times-INF NAN case.",
+        "limits": [
+          "The exact guard still matters; this review only concerns the redundant explicit conversion of its bound.",
+          "No runtime, JIT or floating-point-environment matrix was executed, and no claim is extended to every future PHP implementation."
+        ]
+      }
+    ],
+    "last_full_ci": {
+      "commit": "c7473c5bc059a83b6fedd09d2883d0b17ece3f9e",
+      "run": 49108794010,
+      "url": "https://github.com/componenta/queue/actions/runs/49108794010",
+      "note": "Previously accepted complete CI: 491 tests / 5134 assertions per Redis profile, with 1289 detected, 92 untested, 66 uncovered and seven timeouts out of 1454. This follow-up performs no new execution."
+    },
+    "limits": [
+      "All original entries, patch/context, raw-log provenance and official mutation counts are retained unchanged.",
+      "The historical group key backoff_numeric_casts_open is retained; its current status applies to exactly the two listed IDs.",
+      "The earlier 17-open/50-not-promoted report remains an accurate record of the preceding review. Current counts are 15 open and 52 not promoted after this additional source analysis.",
+      "No source exclusion, timeout credit, manual detection credit or performance improvement is claimed; both casts remain in production."
+    ]
+  },
+  "official_counts": {
+    "generated": 1454,
+    "detected": 1289,
+    "untested": 92,
+    "uncovered": 66,
+    "timeouts": 7,
+    "strict_percent": 88.65199449793673
+  },
+  "verdict": "Public native timestamp-loss boundaries are now characterized; two entries have qualified inferred detection in exact CI, while thirteen remain open. Original snapshot counts and raw entries are preserved; later counts and inference limits are in native_time_boundary_follow_up.",
+  "limits": [
+    "All 92 IDs, paths, lines, operators and exact patch lines were checked against the cited raw CI log.",
+    "Thirteen entries remain open: ten timing, one native false-result reconstruction, and two codec preallocation guards. They are neither detected nor proved equivalent.",
+    "Twenty-four entries retain earlier dispositions without new execution; one concerns repeated allocation of immutable headers.",
+    "Source/specification reasoning is not manual mutation credit and does not remove any generated entry from the denominator.",
+    "The dated inventory belongs to the source/run above; the earlier 91-entry inventory is retained as a separate historical record.",
+    "Follow-up GREEN characterizations are not historical RED. No local mutation replay was run; the later normal CI supplies observed aggregate counts and qualified per-ID inferences."
+  ],
+  "review_status_counts": {
+    "not_promoted_source_review": 52,
+    "prior_disposition_not_retested": 24,
+    "open_not_proved": 13,
+    "allocation_only_not_functional_detection": 1,
+    "inferred_detected_exact_ci": 2
+  },
+  "review_counts": {
+    "redis_finished_callback": 1,
+    "redis_snapshot_public_outcome": 6,
+    "redis_optional_slots": 2,
+    "opaque_identity_prior_disposition": 8,
+    "redis_timing_proof_open": 10,
+    "unhanded_delivery_prior_disposition": 1,
+    "codec_cached_header_allocation": 1,
+    "codec_validated_and_final_guards": 14,
+    "header_budget_prior_disposition": 1,
+    "codec_preallocation_guards_open": 2,
+    "diagnostic_text_prior_disposition": 12,
+    "inmemory_private_key_layout": 2,
+    "inmemory_reachable_entry_invariants": 3,
+    "inmemory_retry_candidate_membership": 1,
+    "pagination_complexity_prior_disposition": 1,
+    "inmemory_authenticated_cursor_producer": 13,
+    "time_microsecond_numeric_cast": 1,
+    "time_native_reconstruction_timestamp_loss": 2,
+    "time_native_reconstruction_open": 1,
+    "inmemory_default_wait": 1,
+    "inmemory_closed_session_guard": 2,
+    "backoff_integrality_predicate": 2,
+    "backoff_numeric_casts_open": 2,
+    "backoff_cap_prior_disposition": 1,
+    "backoff_unused_final_square": 2
+  },
+  "groups": {
+    "redis_snapshot_public_outcome": {
+      "status": "not_promoted_source_review",
+      "reason": "Existing public invalid-snapshot cases already reject these inputs and close the receiver. The zero-count decrement is dominated by the preceding return; the overflow/body/header/counter variants still fail later strict construction/return validation and are wrapped by Receiver::poll as the same public IndeterminateOperationException. Changing the private diagnostic Throwable class is not a new public invariant to pin.",
+      "evidence": [
+        "src/Redis/Internal/Store.php::snapshot/counter",
+        "src/Redis/Internal/Receiver.php::poll",
+        "tests/Unit/RedisDeliveryContractTest.php::invalid delivery snapshots"
+      ]
+    },
+    "redis_optional_slots": {
+      "status": "not_promoted_source_review",
+      "reason": "The exact mutations remove a null cursor or entry slot. Receiver::poll consumes both slots with null-coalescing defaults; missing and explicitly null select the same public path.",
+      "evidence": [
+        "src/Redis/Internal/Streams.php::reclaim",
+        "src/Redis/Internal/Receiver.php::poll"
+      ]
+    },
+    "redis_finished_callback": {
+      "status": "not_promoted_source_review",
+      "reason": "Every delivery obtainable from RedisQueue receives a non-null finished closure. finish is reachable while active; later settlement is rejected. close clears the closure and also revokes active state, preventing another supported finish call.",
+      "evidence": [
+        "src/Redis/Internal/Receiver.php::poll",
+        "src/Redis/Internal/Delivery.php::settle/finish/close"
+      ]
+    },
+    "redis_timing_proof_open": {
+      "status": "open_not_proved",
+      "reason": "No new distinguishing public oracle established. The recorded contract permits early returns, shorter polling policies and zero no-ops; previous review explicitly rejected mandatory exact sleeps. Remaining deadline/pacing/rounding variants are not declared equivalent or detected by this review.",
+      "evidence": [
+        "docs/specification.md::Redis monotonic waiting",
+        "docs/verification.md::Positive receive pause bounds",
+        "src/Redis/Internal/Receiver.php::receive"
+      ]
+    },
+    "opaque_identity_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "The public identities are opaque. The prior review did not introduce exact lengths/prefixes or an entropy-equivalence claim; no new execution was performed.",
+      "evidence": [
+        "docs/evidence/redis-integration-mutations.json"
+      ]
+    },
+    "unhanded_delivery_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "No distinguishing supported public witness was established for this unhanded-delivery path in the earlier review. Its disposition was retained without reopening or executing it here.",
+      "evidence": [
+        "docs/evidence/redis-integration-mutations.json"
+      ]
+    },
+    "diagnostic_text_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "These twelve entries alter diagnostic concatenation in RejectsPropertyWrites. Exact message prose is not introduced as a public invariant; rejection and snapshot preservation remain the tested behavior. No new mutation replay.",
+      "evidence": [
+        "docs/verification.md#immutable-date-snapshots--2026-12-13"
+      ]
+    },
+    "pagination_complexity_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "Earlier source review found the mutation preserves returned values but scans remaining records. The new live-pagination characterization is separate; no operation-count or complexity assertion is introduced.",
+      "evidence": [
+        "docs/evidence/redis-integration-mutations.json"
+      ]
+    },
+    "header_budget_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "The resource/materialization boundary remains unproved. No resource-exhaustion reproduction or new operational-limit assertion was performed.",
+      "evidence": [
+        "docs/evidence/redis-integration-mutations.json"
+      ]
+    },
+    "backoff_cap_prior_disposition": {
+      "status": "prior_disposition_not_retested",
+      "reason": "The previous exact-diff review withdrew the candidate because the later cap preserves the result. That conclusion was not promoted to a new test or replayed in this review.",
+      "evidence": [
+        "docs/evidence/redis-integration-mutations.json"
+      ]
+    },
+    "inmemory_private_key_layout": {
+      "status": "not_promoted_source_review",
+      "reason": "Entry lookup is consistently derived from a public string message ID. The private prefix position/key representation is not observable in queue results; no new public collision witness was found.",
+      "evidence": [
+        "src/InMemory/Internal/Store.php::publish"
+      ]
+    },
+    "inmemory_reachable_entry_invariants": {
+      "status": "not_promoted_source_review",
+      "reason": "Public transitions maintain Leased with a non-null deadline and unresolved failure records owning exactly their failed generation. Resolved redrive/discard records are handled before pendingEntry. Producing inconsistent owned entries would require an unsupported internal seam or reentrant calls, which the specification excludes.",
+      "evidence": [
+        "src/InMemory/Internal/Store.php::claim/retry/acknowledge/commitFailure/redrive/discard/pendingEntry",
+        "docs/specification.md::receiver lifecycle"
+      ]
+    },
+    "inmemory_retry_candidate_membership": {
+      "status": "not_promoted_source_review",
+      "reason": "claim finally requeues every still-ready/leased visited entry. A legitimately held active delivery is already represented in candidates. retry queueIfActive therefore finds it queued on supported nonreentrant public paths; no public loss-of-work witness established.",
+      "evidence": [
+        "src/InMemory/Internal/Store.php::claim/retry/queueIfActive"
+      ]
+    },
+    "inmemory_authenticated_cursor_producer": {
+      "status": "not_promoted_source_review",
+      "reason": "Public cursor tokens come from the owned producer with a fixed flat payload, positive sequence and status. HMAC verification precedes the mutated decode/type guards; the fixed producer outputs stay far below the length ceiling. No forged authenticated token, private signing key, parsed cursor or new representation contract used.",
+      "evidence": [
+        "src/InMemory/Internal/Store.php::cursor/readCursor",
+        "src/FailureQuery.php"
+      ]
+    },
+    "inmemory_closed_session_guard": {
+      "status": "not_promoted_source_review",
+      "reason": "Session::close marks closed before invoking active DeliveryState::close. DeliveryState::assertActive independently rejects a closed session. Settled/lost states remove session.active, so the opposite local status mutation is not exposed through supported close calls.",
+      "evidence": [
+        "src/InMemory/Internal/Session.php::close",
+        "src/InMemory/Internal/DeliveryState.php::assertActive/settled/ownedNow"
+      ]
+    },
+    "inmemory_default_wait": {
+      "status": "not_promoted_source_review",
+      "reason": "InMemory receive performs the same bounded immediate claim for every nonnegative wait. Changing its default from 0 to 1 changes an internal signature default, but no returned value, failure or timing-provider effect on this implementation. Reflection into that class is outside the agreed behavior seam.",
+      "evidence": [
+        "src/InMemory/Internal/MemoryReceiver.php::receive"
+      ]
+    },
+    "time_microsecond_numeric_cast": {
+      "status": "not_promoted_source_review",
+      "reason": "Native DateTimeImmutable::format(u) yields decimal microseconds; addition already performs the required numeric conversion in the bounded integer arithmetic. No changed public result identified.",
+      "evidence": [
+        "src/InMemory/Internal/Time.php::after"
+      ]
+    },
+    "time_native_reconstruction_open": {
+      "status": "open_not_proved",
+      "reason": "The remaining FalseToTrue variant changes only the false-result check. The new native timestamp-loss case returns a DateTimeImmutable object and is still rejected by its timestamp check. No supported native input for createFromFormat returning false after the range guard has been established; the latest exact CI still explicitly reports this ID UNTESTED.",
+      "evidence": [
+        "src/InMemory/Internal/Time.php::after",
+        "tests/Unit/InMemoryTimeTest.php"
+      ]
+    },
+    "backoff_integrality_predicate": {
+      "status": "not_promoted_source_review",
+      "reason": "For the required finite multiplier >=1, floor(x)==x, round(x)==x and ceil(x)==x all select integral-valued floats. No new public distinction established.",
+      "evidence": [
+        "src/Retry/ExponentialBackoff.php::__construct"
+      ]
+    },
+    "backoff_numeric_casts_open": {
+      "status": "not_promoted_source_review",
+      "reason": "The two-entry follow-up traces mandatory numeric conversions in PHP 8.5.13: removing the initial cast makes the same conversion occur implicitly at the first float multiplication, which every remaining path reaches; removing the bound cast makes the same conversion occur implicitly in mixed float/integer comparison. No supported public distinction is established under that reviewed numeric model. The historical group key is retained; per-entry arguments and limits are in follow_up_review.",
+      "evidence": [
+        "src/Retry/ExponentialBackoff.php::intervalFor",
+        "docs/specification.md::ExponentialBackoff",
+        "docs/verification.md#backoff-numeric-cast-source-review--2026-12-13",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_operators.c",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_vm_def.h"
+      ],
+      "limits": [
+        "Source-level reasoning for the reviewed PHP 8.5.13 / 64-bit binary64 path; no formal equivalence certificate for all runtimes, JITs or floating-point environments.",
+        "No new test, replay, production cast removal, benchmark or official mutation-count change."
+      ]
+    },
+    "backoff_unused_final_square": {
+      "status": "not_promoted_source_review",
+      "reason": "Both exact variants add a final factor square after exponent becomes zero; the factor is not subsequently read. No output, randomness-bound or required failure difference established.",
+      "evidence": [
+        "src/Retry/ExponentialBackoff.php::intervalFor"
+      ]
+    },
+    "codec_cached_header_allocation": {
+      "status": "allocation_only_not_functional_detection",
+      "reason": "The mutation rebuilds immutable transport Headers every encode. Values/wire behavior are unchanged; object reuse/identity is not the public acceptance oracle.",
+      "evidence": [
+        "src/Codec/JsonMessageCodec.php::encode"
+      ]
+    },
+    "codec_preallocation_guards_open": {
+      "status": "open_not_proved",
+      "reason": "Later envelope/Headers validation still rejects unsupported structures, but this alone does not establish the earlier pre-materialization resource guarantee. No resource-exhaustion reproduction, payload amplification or false equivalence claim.",
+      "evidence": [
+        "src/Codec/JsonMessageCodec.php::rejectDuplicateMemberNames/validateEnvelope"
+      ]
+    },
+    "codec_validated_and_final_guards": {
+      "status": "not_promoted_source_review",
+      "reason": "Full diffs were checked against json_validate, fixed envelope validation, final wire-size admission and canonical base64 re-encoding. Early minima cannot admit a complete envelope at the changed equality boundary; null/false lookup markers retain isset membership; quote/depth state is dominated by validated JSON syntax; scalar member names do not change with associative decoding or the shown depth changes. No independent new public failure witness established.",
+      "evidence": [
+        "src/Codec/JsonMessageCodec.php::encode/decode/decodeBody/rejectDuplicateMemberNames"
+      ]
+    },
+    "time_native_reconstruction_timestamp_loss": {
+      "status": "inferred_detected_exact_ci",
+      "reason": "The native -9999999 year can produce timestamp-only loss during U.u reconstruction. Public publication/retry/renewal cases now observe exact eligibility/expiry or rejection without partial effect. Across all three exact CI profiles only these two IDs leave UNTESTED, detected rises by two, UNCOVERED is unchanged and timeout stays seven. The compact reporter does not print individual TESTED verdicts; see the qualified inference and its limits in native_time_boundary_follow_up.",
+      "evidence": [
+        "tests/Integration/InMemory/NativeTimeReconstructionTest.php",
+        "https://github.com/componenta/queue/actions/runs/49118166165",
+        "https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/timelib.h#L382",
+        "https://github.com/php/php-src/blob/php-8.5.13/ext/date/lib/parse_date.re#L2722"
+      ]
+    }
+  },
+  "entries": [
+    {
+      "id": "b156621ad999a7ec",
+      "file": "src/Redis/Internal/Delivery.php",
+      "line": 113,
+      "operator": "RemoveNullSafeOperator",
+      "patch": [
+        "  -        $finished?->__invoke($invalidateReceiver);",
+        "  +        $finished->__invoke($invalidateReceiver);"
+      ],
+      "context": [
+        "           $this->state = $state;",
+        "           $finished = $this->finished;",
+        "           $this->finished = null;",
+        "  -        $finished?->__invoke($invalidateReceiver);",
+        "  +        $finished->__invoke($invalidateReceiver);",
+        "       }",
+        "   }"
+      ],
+      "review_group": "redis_finished_callback"
+    },
+    {
+      "id": "9469df2b93a44e55",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 212,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        if (!is_int($nativeCount) || $nativeCount < 1) {",
+        "  +        if (!is_int($nativeCount) || $nativeCount < 0) {"
+      ],
+      "context": [
+        "           if ($nativeCount === 0) {",
+        "               return null;",
+        "           }",
+        "  -        if (!is_int($nativeCount) || $nativeCount < 1) {",
+        "  +        if (!is_int($nativeCount) || $nativeCount < 0) {",
+        "               throw new UnexpectedValueException('Redis did not return a pending delivery count.');",
+        "           }",
+        "           $fields = $entry['fields'];"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "70e9a4ebd3612491",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 218,
+      "operator": "MinusToPlus",
+      "patch": [
+        "  -        if ($offset > PHP_INT_MAX - $nativeCount) {",
+        "  +        if ($offset > PHP_INT_MAX + $nativeCount) {"
+      ],
+      "context": [
+        "           }",
+        "           $fields = $entry['fields'];",
+        "           $offset = self::counter($fields['delivery_offset'] ?? null);",
+        "  -        if ($offset > PHP_INT_MAX - $nativeCount) {",
+        "  +        if ($offset > PHP_INT_MAX + $nativeCount) {",
+        "               throw new UnexpectedValueException('The Redis delivery counter exceeds the integer range.');",
+        "           }",
+        "           $body = base64_decode($fields['body_base64'] ?? '!', true);"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "bb8ad2133870b882",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 223,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        $headers = json_decode($fields['headers'] ?? 'null', true, 2, JSON_THROW_ON_ERROR);",
+        "  +        $headers = json_decode($fields['headers'] ?? 'null', true, 3, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "               throw new UnexpectedValueException('The Redis delivery counter exceeds the integer range.');",
+        "           }",
+        "           $body = base64_decode($fields['body_base64'] ?? '!', true);",
+        "  -        $headers = json_decode($fields['headers'] ?? 'null', true, 2, JSON_THROW_ON_ERROR);",
+        "  +        $headers = json_decode($fields['headers'] ?? 'null', true, 3, JSON_THROW_ON_ERROR);",
+        "           if ($body === false || !is_array($headers)) {",
+        "               throw new UnexpectedValueException('The Redis stream entry does not contain a valid raw message.');",
+        "           }"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "14897379b3a97720",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 224,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if ($body === false || !is_array($headers)) {",
+        "  +        if ($body === false && !is_array($headers)) {"
+      ],
+      "context": [
+        "           }",
+        "           $body = base64_decode($fields['body_base64'] ?? '!', true);",
+        "           $headers = json_decode($fields['headers'] ?? 'null', true, 2, JSON_THROW_ON_ERROR);",
+        "  -        if ($body === false || !is_array($headers)) {",
+        "  +        if ($body === false && !is_array($headers)) {",
+        "               throw new UnexpectedValueException('The Redis stream entry does not contain a valid raw message.');",
+        "           }",
+        "           return ['raw' => new RawMessage($body, new Headers($headers)), 'metadata' => new DeliveryMetadata($this->name, self::counter($fields['retry_count'] ?? null), $offset + $nativeCount, CountAccuracy::Exact, new DateTimeImmutable())];"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "337a924654b0de83",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 224,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -        if ($body === false || !is_array($headers)) {",
+        "  +        if ($body === true || !is_array($headers)) {"
+      ],
+      "context": [
+        "           }",
+        "           $body = base64_decode($fields['body_base64'] ?? '!', true);",
+        "           $headers = json_decode($fields['headers'] ?? 'null', true, 2, JSON_THROW_ON_ERROR);",
+        "  -        if ($body === false || !is_array($headers)) {",
+        "  +        if ($body === true || !is_array($headers)) {",
+        "               throw new UnexpectedValueException('The Redis stream entry does not contain a valid raw message.');",
+        "           }",
+        "           return ['raw' => new RawMessage($body, new Headers($headers)), 'metadata' => new DeliveryMetadata($this->name, self::counter($fields['retry_count'] ?? null), $offset + $nativeCount, CountAccuracy::Exact, new DateTimeImmutable())];"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "f75f2f95c3cc9cf7",
+      "file": "src/Redis/Internal/Store.php",
+      "line": 344,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -        if ($integer === false || $integer < 0) {",
+        "  +        if ($integer === true || $integer < 0) {"
+      ],
+      "context": [
+        "       private static function counter(?string $value): int",
+        "       {",
+        "           $integer = filter_var($value, FILTER_VALIDATE_INT);",
+        "  -        if ($integer === false || $integer < 0) {",
+        "  +        if ($integer === true || $integer < 0) {",
+        "               throw new UnexpectedValueException('The Redis stream entry contains an invalid counter.');",
+        "           }",
+        "           return $integer;",
+        "       }",
+        "   }"
+      ],
+      "review_group": "redis_snapshot_public_outcome"
+    },
+    {
+      "id": "87135a7aeec9f9de",
+      "file": "src/Redis/Internal/Streams.php",
+      "line": 119,
+      "operator": "RemoveArrayItem",
+      "patch": [
+        "  -            return ['cursor' => null, 'entry' => $entry];",
+        "  +            return ['entry' => $entry];"
+      ],
+      "context": [
+        "           }",
+        "           $entry = self::singleEntry($page[1]);",
+        "           if ($entry !== null) {",
+        "  -            return ['cursor' => null, 'entry' => $entry];",
+        "  +            return ['entry' => $entry];",
+        "           }",
+        "           $next = $page[0];",
+        "           return ['cursor' => $next !== '0-0' && $next !== $cursor ? $next : null, 'entry' => null];"
+      ],
+      "review_group": "redis_optional_slots"
+    },
+    {
+      "id": "a5c9367041621ec4",
+      "file": "src/Redis/Internal/Streams.php",
+      "line": 126,
+      "operator": "RemoveArrayItem",
+      "patch": [
+        "  -        return ['cursor' => $next !== '0-0' && $next !== $cursor ? $next : null, 'entry' => null];",
+        "  +        return ['cursor' => $next !== '0-0' && $next !== $cursor ? $next : null];"
+      ],
+      "context": [
+        "               return ['cursor' => null, 'entry' => $entry];",
+        "           }",
+        "           $next = $page[0];",
+        "  -        return ['cursor' => $next !== '0-0' && $next !== $cursor ? $next : null, 'entry' => null];",
+        "  +        return ['cursor' => $next !== '0-0' && $next !== $cursor ? $next : null];",
+        "       }",
+        "       /** @return ?array{id: string, fields: array<string, string>} */",
+        "       public function read(): ?array"
+      ],
+      "review_group": "redis_optional_slots"
+    },
+    {
+      "id": "81887b8dc68b2c10",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 41,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = 'queue:' . bin2hex(random_bytes(15));"
+      ],
+      "context": [
+        "       {",
+        "           // A new session always has a distinct Redis consumer identity. An old",
+        "           // delivery cannot become valid again after the entry is transferred.",
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = 'queue:' . bin2hex(random_bytes(15));",
+        "           $this->streams = $store->streams($this->consumer);",
+        "       }",
+        "       #[Override]"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "ebcd161f28460c94",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 41,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = 'queue:' . bin2hex(random_bytes(17));"
+      ],
+      "context": [
+        "       {",
+        "           // A new session always has a distinct Redis consumer identity. An old",
+        "           // delivery cannot become valid again after the entry is transferred.",
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = 'queue:' . bin2hex(random_bytes(17));",
+        "           $this->streams = $store->streams($this->consumer);",
+        "       }",
+        "       #[Override]"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "88743dc5716c86b1",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 41,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = bin2hex(random_bytes(16));"
+      ],
+      "context": [
+        "       {",
+        "           // A new session always has a distinct Redis consumer identity. An old",
+        "           // delivery cannot become valid again after the entry is transferred.",
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = bin2hex(random_bytes(16));",
+        "           $this->streams = $store->streams($this->consumer);",
+        "       }",
+        "       #[Override]"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "1295ca129f460003",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 41,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = bin2hex(random_bytes(16)) . 'queue:';"
+      ],
+      "context": [
+        "       {",
+        "           // A new session always has a distinct Redis consumer identity. An old",
+        "           // delivery cannot become valid again after the entry is transferred.",
+        "  -        $this->consumer = 'queue:' . bin2hex(random_bytes(16));",
+        "  +        $this->consumer = bin2hex(random_bytes(16)) . 'queue:';",
+        "           $this->streams = $store->streams($this->consumer);",
+        "       }",
+        "       #[Override]"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "531d50761175019c",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 60,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $deadline = Deadline::after($waitMilliseconds * 1000000, $this->clock);",
+        "  +        $deadline = Deadline::after($waitMilliseconds * 999999, $this->clock);"
+      ],
+      "context": [
+        "           if ($waitMilliseconds === 0) {",
+        "               return $this->poll();",
+        "           }",
+        "  -        $deadline = Deadline::after($waitMilliseconds * 1000000, $this->clock);",
+        "  +        $deadline = Deadline::after($waitMilliseconds * 999999, $this->clock);",
+        "           do {",
+        "               $delivery = $this->poll();",
+        "               if ($delivery !== null) {"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "6294c2b53abf9dff",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 68,
+      "operator": "SmallerOrEqualToSmaller",
+      "patch": [
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining < 0) {"
+      ],
+      "context": [
+        "                   return $delivery;",
+        "               }",
+        "               $remaining = $deadline->remainingNanoseconds();",
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining < 0) {",
+        "                   return null;",
+        "               }",
+        "               $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "5370685e750e1a0d",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 68,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining <= -1) {"
+      ],
+      "context": [
+        "                   return $delivery;",
+        "               }",
+        "               $remaining = $deadline->remainingNanoseconds();",
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining <= -1) {",
+        "                   return null;",
+        "               }",
+        "               $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "1614a7f071178cc5",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 68,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining <= 1) {"
+      ],
+      "context": [
+        "                   return $delivery;",
+        "               }",
+        "               $remaining = $deadline->remainingNanoseconds();",
+        "  -            if ($remaining <= 0) {",
+        "  +            if ($remaining <= 1) {",
+        "                   return null;",
+        "               }",
+        "               $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "f0e4655b782a8694",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 69,
+      "operator": "RemoveEarlyReturn",
+      "patch": [
+        "  -                return null;"
+      ],
+      "context": [
+        "               }",
+        "               $remaining = $deadline->remainingNanoseconds();",
+        "               if ($remaining <= 0) {",
+        "  -                return null;",
+        "  +",
+        "               }",
+        "               $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "           } while (!$deadline->isExpired());"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "79d23806a469e00f",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 72,
+      "operator": "CeilToFloor",
+      "patch": [
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, floor($remaining / 1000)));"
+      ],
+      "context": [
+        "               if ($remaining <= 0) {",
+        "                   return null;",
+        "               }",
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, floor($remaining / 1000)));",
+        "           } while (!$deadline->isExpired());",
+        "           return null;",
+        "       }"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "eaaa21082e95ed3f",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 72,
+      "operator": "CeilToRound",
+      "patch": [
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, round($remaining / 1000)));"
+      ],
+      "context": [
+        "               if ($remaining <= 0) {",
+        "                   return null;",
+        "               }",
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, round($remaining / 1000)));",
+        "           } while (!$deadline->isExpired());",
+        "           return null;",
+        "       }"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "a50b3a62aca93971",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 72,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(19999, ceil($remaining / 1000)));"
+      ],
+      "context": [
+        "               if ($remaining <= 0) {",
+        "                   return null;",
+        "               }",
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(19999, ceil($remaining / 1000)));",
+        "           } while (!$deadline->isExpired());",
+        "           return null;",
+        "       }"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "7af713aece45e82b",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 72,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20001, ceil($remaining / 1000)));"
+      ],
+      "context": [
+        "               if ($remaining <= 0) {",
+        "                   return null;",
+        "               }",
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20001, ceil($remaining / 1000)));",
+        "           } while (!$deadline->isExpired());",
+        "           return null;",
+        "       }"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "f4fda797bf45c31e",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 72,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1001)));"
+      ],
+      "context": [
+        "               if ($remaining <= 0) {",
+        "                   return null;",
+        "               }",
+        "  -            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1000)));",
+        "  +            $this->sleeper->sleepMicroseconds((int) min(20000, ceil($remaining / 1001)));",
+        "           } while (!$deadline->isExpired());",
+        "           return null;",
+        "       }"
+      ],
+      "review_group": "redis_timing_proof_open"
+    },
+    {
+      "id": "60d81e5e57f52c17",
+      "file": "src/Redis/Internal/Receiver.php",
+      "line": 117,
+      "operator": "RemoveMethodCall",
+      "patch": [
+        "  -                // A reservation was made but no delivery was handed to the caller.",
+        "  -                // Revoke the local capability without acknowledging pending work.",
+        "  -                $delivery->close();"
+      ],
+      "context": [
+        "               try {",
+        "                   $delivery->fail(new FailureDetails(FailureReason::DeliveryLimit));",
+        "               } catch (Throwable $error) {",
+        "  -                // A reservation was made but no delivery was handed to the caller.",
+        "  -                // Revoke the local capability without acknowledging pending work.",
+        "  -                $delivery->close();",
+        "  +",
+        "                   $this->outstanding = null;",
+        "                   $this->closed = true;",
+        "                   if ($error instanceof IndeterminateOperationException || $error instanceof DeliveryLostException) {"
+      ],
+      "review_group": "unhanded_delivery_prior_disposition"
+    },
+    {
+      "id": "0b16699acaa633ef",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 43,
+      "operator": "InstanceOfToFalse",
+      "patch": [
+        "  -        if (!$rawHeaders instanceof Headers) {",
+        "  +        if (!false) {"
+      ],
+      "context": [
+        "           }",
+        "           $applicationHeaderBytes = $this->headerBytes($message->headers);",
+        "           static $rawHeaders = null;",
+        "  -        if (!$rawHeaders instanceof Headers) {",
+        "  +        if (!false) {",
+        "               $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);",
+        "           }",
+        "           $headerBytes = $this->headerBytes($rawHeaders);"
+      ],
+      "review_group": "codec_cached_header_allocation"
+    },
+    {
+      "id": "9586e3ea3ce5b7b4",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 51,
+      "operator": "GreaterToGreaterOrEqual",
+      "patch": [
+        "  -        if ($base64Groups > intdiv($wireBudget, 4)) {",
+        "  +        if ($base64Groups >= intdiv($wireBudget, 4)) {"
+      ],
+      "context": [
+        "           $headerBytes = $this->headerBytes($rawHeaders);",
+        "           $wireBudget = $this->remainingWireBudget($headerBytes);",
+        "           $base64Groups = intdiv($bodyLength, 3) + ($bodyLength % 3 === 0 ? 0 : 1);",
+        "  -        if ($base64Groups > intdiv($wireBudget, 4)) {",
+        "  +        if ($base64Groups >= intdiv($wireBudget, 4)) {",
+        "               throw new InvalidMessageException('Encoded body exceeds the configured wire byte limit.');",
+        "           }",
+        "           // Subtract from the budget rather than summing potentially large lengths."
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "23767ba1ab7e6f3e",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 51,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        if ($base64Groups > intdiv($wireBudget, 4)) {",
+        "  +        if ($base64Groups > intdiv($wireBudget, 3)) {"
+      ],
+      "context": [
+        "           $headerBytes = $this->headerBytes($rawHeaders);",
+        "           $wireBudget = $this->remainingWireBudget($headerBytes);",
+        "           $base64Groups = intdiv($bodyLength, 3) + ($bodyLength % 3 === 0 ? 0 : 1);",
+        "  -        if ($base64Groups > intdiv($wireBudget, 4)) {",
+        "  +        if ($base64Groups > intdiv($wireBudget, 3)) {",
+        "               throw new InvalidMessageException('Encoded body exceeds the configured wire byte limit.');",
+        "           }",
+        "           // Subtract from the budget rather than summing potentially large lengths."
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "ccc1525d30f65668",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 58,
+      "operator": "GreaterToGreaterOrEqual",
+      "patch": [
+        "  -            if ($minimumBytes > $remaining) {",
+        "  +            if ($minimumBytes >= $remaining) {"
+      ],
+      "context": [
+        "           // Subtract from the budget rather than summing potentially large lengths.",
+        "           $remaining = $wireBudget - $base64Groups * 4;",
+        "           foreach ([strlen($message->id), strlen($message->type->name), $applicationHeaderBytes] as $minimumBytes) {",
+        "  -            if ($minimumBytes > $remaining) {",
+        "  +            if ($minimumBytes >= $remaining) {",
+        "                   throw new InvalidMessageException('Message metadata exceeds the configured wire byte limit.');",
+        "               }",
+        "               $remaining -= $minimumBytes;"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "389638a581d43728",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 91,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $body = $bodyLength === 0 ? $envelope : substr($envelope, 0, -2) . base64_encode($message->body) . '\"}';",
+        "  +        $body = $bodyLength === -1 ? $envelope : substr($envelope, 0, -2) . base64_encode($message->body) . '\"}';"
+      ],
+      "context": [
+        "           }",
+        "           // The last field is always the empty JSON string followed by the",
+        "           // object's closing brace; replace its contents without re-encoding.",
+        "  -        $body = $bodyLength === 0 ? $envelope : substr($envelope, 0, -2) . base64_encode($message->body) . '\"}';",
+        "  +        $body = $bodyLength === -1 ? $envelope : substr($envelope, 0, -2) . base64_encode($message->body) . '\"}';",
+        "           return new RawMessage($body, $rawHeaders);",
+        "       }",
+        "       #[\\Override]"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "bb396c32594166b4",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 155,
+      "operator": "GreaterToGreaterOrEqual",
+      "patch": [
+        "  -        if ($headerBytes > $this->limits->maxWireBytes) {",
+        "  +        if ($headerBytes >= $this->limits->maxWireBytes) {"
+      ],
+      "context": [
+        "       }",
+        "       private function remainingWireBudget(int $headerBytes): int",
+        "       {",
+        "  -        if ($headerBytes > $this->limits->maxWireBytes) {",
+        "  +        if ($headerBytes >= $this->limits->maxWireBytes) {",
+        "               throw new InvalidMessageException('Headers exceed the configured complete wire byte limit.');",
+        "           }",
+        "           return $this->limits->maxWireBytes - $headerBytes;"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "8e08cf783ded5e93",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 210,
+      "operator": "TrueToFalse",
+      "patch": [
+        "  -        $body = base64_decode($encoded, true);",
+        "  +        $body = base64_decode($encoded, false);"
+      ],
+      "context": [
+        "           if ($decodedLength > $this->limits->maxBodyBytes) {",
+        "               throw new DecodingException('Message body exceeds the configured byte limit.');",
+        "           }",
+        "  -        $body = base64_decode($encoded, true);",
+        "  +        $body = base64_decode($encoded, false);",
+        "           if ($body === false || base64_encode($body) !== $encoded) {",
+        "               throw new DecodingException('Message body is not canonical padded base64.');",
+        "           }"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "36f4937da428a6df",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 228,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -        $keyExpected = false;",
+        "  +        $keyExpected = true;"
+      ],
+      "context": [
+        "           $headerKeys = [];",
+        "           $headerBudget = $this->limits->maxHeaderBytes;",
+        "           $depth = -1;",
+        "  -        $keyExpected = false;",
+        "  +        $keyExpected = true;",
+        "           $rootKey = null;",
+        "           $length = strlen($json);",
+        "           for ($offset = 0; $offset < $length; ++$offset) {"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "1b04dd135e6dedca",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 237,
+      "operator": "SmallerToSmallerOrEqual",
+      "patch": [
+        "  -                for (++$offset; $offset < $length;) {",
+        "  +                for (++$offset; $offset <= $length;) {"
+      ],
+      "context": [
+        "               $character = $json[$offset];",
+        "               if ($character === '\"') {",
+        "                   $start = $offset;",
+        "  -                for (++$offset; $offset < $length;) {",
+        "  +                for (++$offset; $offset <= $length;) {",
+        "                       $offset += strcspn($json, \"\\\"\\\\\", $offset);",
+        "                       if ($json[$offset] === '\"') {",
+        "                           break;"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "cb2a2702f8419144",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 250,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, true, 2, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "                       continue;",
+        "                   }",
+        "                   $token = substr($json, $start, $offset - $start + 1);",
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, true, 2, JSON_THROW_ON_ERROR);",
+        "                   if (!is_string($key)) {",
+        "                       throw new \\LogicException('A validated JSON member name did not decode to a string.');",
+        "                   }"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "ca69509cf6629f97",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 250,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, false, 1, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "                       continue;",
+        "                   }",
+        "                   $token = substr($json, $start, $offset - $start + 1);",
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, false, 1, JSON_THROW_ON_ERROR);",
+        "                   if (!is_string($key)) {",
+        "                       throw new \\LogicException('A validated JSON member name did not decode to a string.');",
+        "                   }"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "67940878c08de44e",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 250,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, false, 3, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "                       continue;",
+        "                   }",
+        "                   $token = substr($json, $start, $offset - $start + 1);",
+        "  -                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);",
+        "  +                $key = json_decode($token, false, 3, JSON_THROW_ON_ERROR);",
+        "                   if (!is_string($key)) {",
+        "                       throw new \\LogicException('A validated JSON member name did not decode to a string.');",
+        "                   }"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "8ab2772d4a38f9e7",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 259,
+      "operator": "TrueToFalse",
+      "patch": [
+        "  -                    $rootKeys[$key] = true;",
+        "  +                    $rootKeys[$key] = false;"
+      ],
+      "context": [
+        "                       if (!in_array($key, self::FIELDS, true) || isset($rootKeys[$key])) {",
+        "                           throw new DecodingException('Unknown or duplicate queue envelope member.');",
+        "                       }",
+        "  -                    $rootKeys[$key] = true;",
+        "  +                    $rootKeys[$key] = false;",
+        "                       $rootKey = $key;",
+        "                   } else {",
+        "                       if (preg_match('/\\A[a-z][a-z0-9_-]*\\z/', $key) !== 1 || isset($headerKeys[$key])) {"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "c83321a95b0c095c",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 269,
+      "operator": "MinusEqualToPlusEqual",
+      "patch": [
+        "  -                    $headerBudget -= $keyLength;",
+        "  +                    $headerBudget += $keyLength;"
+      ],
+      "context": [
+        "                       if ($keyLength > $headerBudget) {",
+        "                           throw new DecodingException('Header names exceed the configured byte limit.');",
+        "                       }",
+        "  -                    $headerBudget -= $keyLength;",
+        "  +                    $headerBudget += $keyLength;",
+        "                       $headerKeys[$key] = true;",
+        "                   }",
+        "                   $keyExpected = false;"
+      ],
+      "review_group": "header_budget_prior_disposition"
+    },
+    {
+      "id": "875a94f3b99aa840",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 270,
+      "operator": "TrueToFalse",
+      "patch": [
+        "  -                    $headerKeys[$key] = true;",
+        "  +                    $headerKeys[$key] = false;"
+      ],
+      "context": [
+        "                           throw new DecodingException('Header names exceed the configured byte limit.');",
+        "                       }",
+        "                       $headerBudget -= $keyLength;",
+        "  -                    $headerKeys[$key] = true;",
+        "  +                    $headerKeys[$key] = false;",
+        "                   }",
+        "                   $keyExpected = false;",
+        "                   continue;"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "bbf310663f460348",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 277,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -                if ($depth !== -1 && ($depth !== 0 || $rootKey !== 'headers')) {",
+        "  +                if ($depth !== -1 && ($depth !== 0 && $rootKey !== 'headers')) {"
+      ],
+      "context": [
+        "                   continue;",
+        "               }",
+        "               if ($character === '{') {",
+        "  -                if ($depth !== -1 && ($depth !== 0 || $rootKey !== 'headers')) {",
+        "  +                if ($depth !== -1 && ($depth !== 0 && $rootKey !== 'headers')) {",
+        "                       throw new DecodingException('Unexpected object in queue envelope.');",
+        "                   }",
+        "                   ++$depth;"
+      ],
+      "review_group": "codec_preallocation_guards_open"
+    },
+    {
+      "id": "530fe4136e54ae88",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 284,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -                $keyExpected = false;",
+        "  +                $keyExpected = true;"
+      ],
+      "context": [
+        "                   $keyExpected = true;",
+        "               } elseif ($character === '}') {",
+        "                   --$depth;",
+        "  -                $keyExpected = false;",
+        "  +                $keyExpected = true;",
+        "               } elseif ($character === '[' || $character === ']') {",
+        "                   throw new DecodingException('Arrays are not part of the queue envelope.');",
+        "               } elseif ($character === ',') {"
+      ],
+      "review_group": "codec_validated_and_final_guards"
+    },
+    {
+      "id": "e0ae95e99757e732",
+      "file": "src/Codec/JsonMessageCodec.php",
+      "line": 285,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -            } elseif ($character === '[' || $character === ']') {",
+        "  +            } elseif ($character === '[' && $character === ']') {"
+      ],
+      "context": [
+        "               } elseif ($character === '}') {",
+        "                   --$depth;",
+        "                   $keyExpected = false;",
+        "  -            } elseif ($character === '[' || $character === ']') {",
+        "  +            } elseif ($character === '[' && $character === ']') {",
+        "                   throw new DecodingException('Arrays are not part of the queue envelope.');",
+        "               } elseif ($character === ',') {",
+        "                   $keyExpected = true;"
+      ],
+      "review_group": "codec_preallocation_guards_open"
+    },
+    {
+      "id": "c5d3ba083c34e38b",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error(self::class . '::$' . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error(self::class . '::$' . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "1ea8352b31a4f114",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('::$' . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('::$' . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "5e97f559c2ecce91",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error($name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error($name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "f6f5e018ce241da3",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "f213223b050b4b61",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveRight",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . '::$' . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . '::$' . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "980aaa6a1d8f66dd",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveRight",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "e4c6813f20f36462",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveRight",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . '::$' . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . '::$' . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "335ee24c6644389a",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatRemoveRight",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . '::$' . $name);"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('Cannot write property ' . self::class . '::$' . $name);",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "26bfadde6fe0f6a6",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error(self::class . 'Cannot write property ' . '::$' . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error(self::class . 'Cannot write property ' . '::$' . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "1932119f64c8e95e",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('::$' . ('Cannot write property ' . self::class) . $name . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('::$' . ('Cannot write property ' . self::class) . $name . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "b6898c9a7ee96327",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error($name . ('Cannot write property ' . self::class . '::$') . '.');"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error($name . ('Cannot write property ' . self::class . '::$') . '.');",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "ee2131f5f04837c1",
+      "file": "src/Internal/RejectsPropertyWrites.php",
+      "line": 14,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('.' . ('Cannot write property ' . self::class . '::$' . $name));"
+      ],
+      "context": [
+        "   {",
+        "       public function __set(string $name, mixed $value): void",
+        "       {",
+        "  -        throw new Error('Cannot write property ' . self::class . '::$' . $name . '.');",
+        "  +        throw new Error('.' . ('Cannot write property ' . self::class . '::$' . $name));",
+        "       }",
+        "   }"
+      ],
+      "review_group": "diagnostic_text_prior_disposition"
+    },
+    {
+      "id": "066bcf36d274df25",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 64,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $this->scope = bin2hex(random_bytes(16));",
+        "  +        $this->scope = bin2hex(random_bytes(15));"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Lease duration and delivery budget must be positive.');",
+        "           }",
+        "           $this->candidates = new SplQueue();",
+        "  -        $this->scope = bin2hex(random_bytes(16));",
+        "  +        $this->scope = bin2hex(random_bytes(15));",
+        "           $this->cursorKey = random_bytes(32);",
+        "       }",
+        "       public function publish(Message $message, int $delayMilliseconds): void"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "982f47deb1afae07",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 64,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        $this->scope = bin2hex(random_bytes(16));",
+        "  +        $this->scope = bin2hex(random_bytes(17));"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Lease duration and delivery budget must be positive.');",
+        "           }",
+        "           $this->candidates = new SplQueue();",
+        "  -        $this->scope = bin2hex(random_bytes(16));",
+        "  +        $this->scope = bin2hex(random_bytes(17));",
+        "           $this->cursorKey = random_bytes(32);",
+        "       }",
+        "       public function publish(Message $message, int $delayMilliseconds): void"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "ed203261be5d4833",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 65,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $this->cursorKey = random_bytes(32);",
+        "  +        $this->cursorKey = random_bytes(31);"
+      ],
+      "context": [
+        "           }",
+        "           $this->candidates = new SplQueue();",
+        "           $this->scope = bin2hex(random_bytes(16));",
+        "  -        $this->cursorKey = random_bytes(32);",
+        "  +        $this->cursorKey = random_bytes(31);",
+        "       }",
+        "       public function publish(Message $message, int $delayMilliseconds): void",
+        "       {"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "08eab98a111cc181",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 65,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        $this->cursorKey = random_bytes(32);",
+        "  +        $this->cursorKey = random_bytes(33);"
+      ],
+      "context": [
+        "           }",
+        "           $this->candidates = new SplQueue();",
+        "           $this->scope = bin2hex(random_bytes(16));",
+        "  -        $this->cursorKey = random_bytes(32);",
+        "  +        $this->cursorKey = random_bytes(33);",
+        "       }",
+        "       public function publish(Message $message, int $delayMilliseconds): void",
+        "       {"
+      ],
+      "review_group": "opaque_identity_prior_disposition"
+    },
+    {
+      "id": "41089599953ea8d1",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 77,
+      "operator": "ConcatRemoveLeft",
+      "patch": [
+        "  -        $key = \"\\x00\" . $message->id;",
+        "  +        $key = $message->id;"
+      ],
+      "context": [
+        "           $raw = $this->codec->encode($message);",
+        "           $headers = $raw->headers->values;",
+        "           ksort($headers, SORT_STRING);",
+        "  -        $key = \"\\x00\" . $message->id;",
+        "  +        $key = $message->id;",
+        "           $existing = $this->entries[$key] ?? null;",
+        "           if ($existing !== null) {",
+        "               if ($existing->raw->body !== $raw->body || $existing->comparisonHeaders !== $headers || $existing->originalDelay !== $delayMilliseconds) {"
+      ],
+      "review_group": "inmemory_private_key_layout"
+    },
+    {
+      "id": "3ac692de10988ac3",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 77,
+      "operator": "ConcatSwitchSides",
+      "patch": [
+        "  -        $key = \"\\x00\" . $message->id;",
+        "  +        $key = $message->id . \"\\x00\";"
+      ],
+      "context": [
+        "           $raw = $this->codec->encode($message);",
+        "           $headers = $raw->headers->values;",
+        "           ksort($headers, SORT_STRING);",
+        "  -        $key = \"\\x00\" . $message->id;",
+        "  +        $key = $message->id . \"\\x00\";",
+        "           $existing = $this->entries[$key] ?? null;",
+        "           if ($existing !== null) {",
+        "               if ($existing->raw->body !== $raw->body || $existing->comparisonHeaders !== $headers || $existing->originalDelay !== $delayMilliseconds) {"
+      ],
+      "review_group": "inmemory_private_key_layout"
+    },
+    {
+      "id": "e2a9e95796089843",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 113,
+      "operator": "BooleanAndToBooleanOr",
+      "patch": [
+        "  -                $eligible = $entry->status === EntryStatus::Ready && $entry->availableAt <= $now || $entry->status === EntryStatus::Leased && $entry->leaseUntil !== null && $entry->leaseUntil <= $now;",
+        "  +                $eligible = $entry->status === EntryStatus::Ready && $entry->availableAt <= $now || ($entry->status === EntryStatus::Leased || $entry->leaseUntil !== null) && $entry->leaseUntil <= $now;"
+      ],
+      "context": [
+        "                   $entry->queued = false;",
+        "                   $visitedEntries[] = $entry;",
+        "                   $now = $this->now();",
+        "  -                $eligible = $entry->status === EntryStatus::Ready && $entry->availableAt <= $now || $entry->status === EntryStatus::Leased && $entry->leaseUntil !== null && $entry->leaseUntil <= $now;",
+        "  +                $eligible = $entry->status === EntryStatus::Ready && $entry->availableAt <= $now || ($entry->status === EntryStatus::Leased || $entry->leaseUntil !== null) && $entry->leaseUntil <= $now;",
+        "                   if (!$eligible) {",
+        "                       continue;",
+        "                   }"
+      ],
+      "review_group": "inmemory_reachable_entry_invariants"
+    },
+    {
+      "id": "25d65ef6601b20c0",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 191,
+      "operator": "RemoveMethodCall",
+      "patch": [
+        "  -        $this->queueIfActive($entry);"
+      ],
+      "context": [
+        "           $entry->retryCount = $retryCount;",
+        "           $entry->token = null;",
+        "           $entry->leaseUntil = null;",
+        "  -        $this->queueIfActive($entry);",
+        "  +",
+        "       }",
+        "       public function fail(Entry $entry, FailureDetails $details, DateTimeImmutable $now): void",
+        "       {"
+      ],
+      "review_group": "inmemory_retry_candidate_membership"
+    },
+    {
+      "id": "19539c3ff4d23e2d",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 247,
+      "operator": "BreakToContinue",
+      "patch": [
+        "  -                break;",
+        "  +                continue;"
+      ],
+      "context": [
+        "               }",
+        "               if (count($items) === $query->limit) {",
+        "                   $more = true;",
+        "  -                break;",
+        "  +                continue;",
+        "               }",
+        "               $items[] = $record->summary();",
+        "               $last = $record->sequence;"
+      ],
+      "review_group": "pagination_complexity_prior_disposition"
+    },
+    {
+      "id": "bc3d0bc7365a77df",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 340,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if ($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id || $entry->generation !== $record->generation) {",
+        "  +        if ($entry->status !== EntryStatus::Failed && $entry->failureId !== $record->id || $entry->generation !== $record->generation) {"
+      ],
+      "context": [
+        "       private function pendingEntry(FailureRecord $record): Entry",
+        "       {",
+        "           $entry = $record->entry;",
+        "  -        if ($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id || $entry->generation !== $record->generation) {",
+        "  +        if ($entry->status !== EntryStatus::Failed && $entry->failureId !== $record->id || $entry->generation !== $record->generation) {",
+        "               throw new \\LogicException('An unresolved failure does not own its failed processing generation.');",
+        "           }",
+        "           return $entry;"
+      ],
+      "review_group": "inmemory_reachable_entry_invariants"
+    },
+    {
+      "id": "1af7c1f1479360f8",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 340,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if ($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id || $entry->generation !== $record->generation) {",
+        "  +        if (($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id) && $entry->generation !== $record->generation) {"
+      ],
+      "context": [
+        "       private function pendingEntry(FailureRecord $record): Entry",
+        "       {",
+        "           $entry = $record->entry;",
+        "  -        if ($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id || $entry->generation !== $record->generation) {",
+        "  +        if (($entry->status !== EntryStatus::Failed || $entry->failureId !== $record->id) && $entry->generation !== $record->generation) {",
+        "               throw new \\LogicException('An unresolved failure does not own its failed processing generation.');",
+        "           }",
+        "           return $entry;"
+      ],
+      "review_group": "inmemory_reachable_entry_invariants"
+    },
+    {
+      "id": "6b1173f14e83a505",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 359,
+      "operator": "GreaterToGreaterOrEqual",
+      "patch": [
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) >= 512 || substr_count($cursor, '.') !== 1) {"
+      ],
+      "context": [
+        "       }",
+        "       private function readCursor(string $cursor, ?FailureStatus $status): int",
+        "       {",
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) >= 512 || substr_count($cursor, '.') !== 1) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           [$payload, $signature] = explode('.', $cursor, 2);"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "0febbe922754990d",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 359,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) > 511 || substr_count($cursor, '.') !== 1) {"
+      ],
+      "context": [
+        "       }",
+        "       private function readCursor(string $cursor, ?FailureStatus $status): int",
+        "       {",
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) > 511 || substr_count($cursor, '.') !== 1) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           [$payload, $signature] = explode('.', $cursor, 2);"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "6ef31851dc202cba",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 359,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) > 513 || substr_count($cursor, '.') !== 1) {"
+      ],
+      "context": [
+        "       }",
+        "       private function readCursor(string $cursor, ?FailureStatus $status): int",
+        "       {",
+        "  -        if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "  +        if (strlen($cursor) > 513 || substr_count($cursor, '.') !== 1) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           [$payload, $signature] = explode('.', $cursor, 2);"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "a741bdb412c90f81",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 363,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        [$payload, $signature] = explode('.', $cursor, 2);",
+        "  +        [$payload, $signature] = explode('.', $cursor, 3);"
+      ],
+      "context": [
+        "           if (strlen($cursor) > 512 || substr_count($cursor, '.') !== 1) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "  -        [$payload, $signature] = explode('.', $cursor, 2);",
+        "  +        [$payload, $signature] = explode('.', $cursor, 3);",
+        "           if (!hash_equals(hash_hmac('sha256', $payload, $this->cursorKey), $signature)) {",
+        "               throw new \\InvalidArgumentException('The cursor does not belong to this failure store.');",
+        "           }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "79c03c705d1d328d",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 369,
+      "operator": "TrueToFalse",
+      "patch": [
+        "  -        $decoded = base64_decode($payload, true);",
+        "  +        $decoded = base64_decode($payload, false);"
+      ],
+      "context": [
+        "           if (!hash_equals(hash_hmac('sha256', $payload, $this->cursorKey), $signature)) {",
+        "               throw new \\InvalidArgumentException('The cursor does not belong to this failure store.');",
+        "           }",
+        "  -        $decoded = base64_decode($payload, true);",
+        "  +        $decoded = base64_decode($payload, false);",
+        "           if ($decoded === false) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "9cbfa885983db5b4",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 371,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -        if ($decoded === false) {",
+        "  +        if ($decoded === true) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('The cursor does not belong to this failure store.');",
+        "           }",
+        "           $decoded = base64_decode($payload, true);",
+        "  -        if ($decoded === false) {",
+        "  +        if ($decoded === true) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "948fa8e479ce9664",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 375,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  +        $data = json_decode($decoded, true, 2, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "           if ($decoded === false) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "  -        $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  +        $data = json_decode($decoded, true, 2, JSON_THROW_ON_ERROR);",
+        "           if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "f4e393c1b2359b2a",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 375,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -        $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  +        $data = json_decode($decoded, true, 4, JSON_THROW_ON_ERROR);"
+      ],
+      "context": [
+        "           if ($decoded === false) {",
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "  -        $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  +        $data = json_decode($decoded, true, 4, JSON_THROW_ON_ERROR);",
+        "           if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "ddb6e1f68b6c26f9",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 378,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if (!is_array($data) && !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if (!is_array($data) && !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }",
+        "           return $data['after'];",
+        "       }",
+        "   }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "3bb9fc5ffea2ec23",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 378,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after'])) && !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after'])) && !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }",
+        "           return $data['after'];",
+        "       }",
+        "   }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "0dc3761df029d99f",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 378,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after']) || !is_int($data['after'])) && $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after']) || !is_int($data['after'])) && $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }",
+        "           return $data['after'];",
+        "       }",
+        "   }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "b1628998461cf634",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 378,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1) && !array_key_exists('status', $data) || $data['status'] !== $status?->value) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if ((!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1) && !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }",
+        "           return $data['after'];",
+        "       }",
+        "   }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "7ac4e577e3005eb6",
+      "file": "src/InMemory/Internal/Store.php",
+      "line": 381,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 0 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Invalid failure-page cursor.');",
+        "           }",
+        "           $data = json_decode($decoded, true, 3, JSON_THROW_ON_ERROR);",
+        "  -        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 1 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "  +        if (!is_array($data) || !isset($data['after']) || !is_int($data['after']) || $data['after'] < 0 || !array_key_exists('status', $data) || $data['status'] !== $status?->value) {",
+        "               throw new \\InvalidArgumentException('The cursor is invalid or belongs to another status filter.');",
+        "           }",
+        "           return $data['after'];",
+        "       }",
+        "   }"
+      ],
+      "review_group": "inmemory_authenticated_cursor_producer"
+    },
+    {
+      "id": "985137ca8eae1206",
+      "file": "src/InMemory/Internal/Time.php",
+      "line": 20,
+      "operator": "RemoveIntegerCast",
+      "patch": [
+        "  -        $micros = (int) $now->format('u') + $milliseconds % 1000 * 1000;",
+        "  +        $micros = $now->format('u') + $milliseconds % 1000 * 1000;"
+      ],
+      "context": [
+        "               throw new \\InvalidArgumentException('Delay must be nonnegative.');",
+        "           }",
+        "           $seconds = intdiv($milliseconds, 1000);",
+        "  -        $micros = (int) $now->format('u') + $milliseconds % 1000 * 1000;",
+        "  +        $micros = $now->format('u') + $milliseconds % 1000 * 1000;",
+        "           $seconds += intdiv($micros, 1000000);",
+        "           $micros %= 1000000;",
+        "           $timestamp = $now->getTimestamp();"
+      ],
+      "review_group": "time_microsecond_numeric_cast"
+    },
+    {
+      "id": "a432e8df49377ba4",
+      "file": "src/InMemory/Internal/Time.php",
+      "line": 32,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if ($instant === false && $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {"
+      ],
+      "context": [
+        "           }",
+        "           $timestamp += $seconds;",
+        "           $instant = DateTimeImmutable::createFromFormat('U.u', sprintf('%d.%06d', $timestamp, $micros));",
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if ($instant === false && $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "               throw new UnsupportedFeatureException('The requested instant cannot be represented without loss.');",
+        "           }",
+        "           return $instant;"
+      ],
+      "review_group": "time_native_reconstruction_timestamp_loss"
+    },
+    {
+      "id": "548775c3ea9f8ce5",
+      "file": "src/InMemory/Internal/Time.php",
+      "line": 32,
+      "operator": "BooleanOrToBooleanAnd",
+      "patch": [
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if (($instant === false || $instant->getTimestamp() !== $timestamp) && (int) $instant->format('u') !== $micros) {"
+      ],
+      "context": [
+        "           }",
+        "           $timestamp += $seconds;",
+        "           $instant = DateTimeImmutable::createFromFormat('U.u', sprintf('%d.%06d', $timestamp, $micros));",
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if (($instant === false || $instant->getTimestamp() !== $timestamp) && (int) $instant->format('u') !== $micros) {",
+        "               throw new UnsupportedFeatureException('The requested instant cannot be represented without loss.');",
+        "           }",
+        "           return $instant;"
+      ],
+      "review_group": "time_native_reconstruction_timestamp_loss"
+    },
+    {
+      "id": "0c3b8609ff1f8850",
+      "file": "src/InMemory/Internal/Time.php",
+      "line": 32,
+      "operator": "FalseToTrue",
+      "patch": [
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if ($instant === true || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {"
+      ],
+      "context": [
+        "           }",
+        "           $timestamp += $seconds;",
+        "           $instant = DateTimeImmutable::createFromFormat('U.u', sprintf('%d.%06d', $timestamp, $micros));",
+        "  -        if ($instant === false || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "  +        if ($instant === true || $instant->getTimestamp() !== $timestamp || (int) $instant->format('u') !== $micros) {",
+        "               throw new UnsupportedFeatureException('The requested instant cannot be represented without loss.');",
+        "           }",
+        "           return $instant;"
+      ],
+      "review_group": "time_native_reconstruction_open"
+    },
+    {
+      "id": "af39cfe2ce934860",
+      "file": "src/InMemory/Internal/MemoryReceiver.php",
+      "line": 24,
+      "operator": "IncrementInteger",
+      "patch": [
+        "  -    public function receive(int $waitMilliseconds = 0): ?DeliveryInterface",
+        "  +    public function receive(int $waitMilliseconds = 1): ?DeliveryInterface"
+      ],
+      "context": [
+        "           $this->session = new Session();",
+        "       }",
+        "       #[\\Override]",
+        "  -    public function receive(int $waitMilliseconds = 0): ?DeliveryInterface",
+        "  +    public function receive(int $waitMilliseconds = 1): ?DeliveryInterface",
+        "       {",
+        "           $this->session->assertAvailable();",
+        "           if ($waitMilliseconds < 0) {"
+      ],
+      "review_group": "inmemory_default_wait"
+    },
+    {
+      "id": "5047338eec954f5c",
+      "file": "src/InMemory/Internal/DeliveryState.php",
+      "line": 75,
+      "operator": "IfNegated",
+      "patch": [
+        "  -        if ($this->status === LocalStatus::Active) {",
+        "  +        if (!($this->status === LocalStatus::Active)) {"
+      ],
+      "context": [
+        "       }",
+        "       public function close(): void",
+        "       {",
+        "  -        if ($this->status === LocalStatus::Active) {",
+        "  +        if (!($this->status === LocalStatus::Active)) {",
+        "               $this->status = LocalStatus::Closed;",
+        "           }",
+        "       }"
+      ],
+      "review_group": "inmemory_closed_session_guard"
+    },
+    {
+      "id": "c3034d0592efdf9e",
+      "file": "src/InMemory/Internal/DeliveryState.php",
+      "line": 75,
+      "operator": "IdenticalToNotIdentical",
+      "patch": [
+        "  -        if ($this->status === LocalStatus::Active) {",
+        "  +        if ($this->status !== LocalStatus::Active) {"
+      ],
+      "context": [
+        "       }",
+        "       public function close(): void",
+        "       {",
+        "  -        if ($this->status === LocalStatus::Active) {",
+        "  +        if ($this->status !== LocalStatus::Active) {",
+        "               $this->status = LocalStatus::Closed;",
+        "           }",
+        "       }"
+      ],
+      "review_group": "inmemory_closed_session_guard"
+    },
+    {
+      "id": "f6188b4f6bfc23a5",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 33,
+      "operator": "FloorToRound",
+      "patch": [
+        "  -        $this->integralBackoff = floor($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "  +        $this->integralBackoff = round($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;"
+      ],
+      "context": [
+        "               throw new InvalidArgumentException('Backoff multiplier must be finite and at least one.');",
+        "           }",
+        "           $this->jitterSource = new FullJitter($randomInt);",
+        "  -        $this->integralBackoff = floor($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "  +        $this->integralBackoff = round($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "       }",
+        "       public function delayFor(int $retryOrdinal): int",
+        "       {"
+      ],
+      "review_group": "backoff_integrality_predicate"
+    },
+    {
+      "id": "1fd7a4416884b9fa",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 33,
+      "operator": "FloorToCiel",
+      "patch": [
+        "  -        $this->integralBackoff = floor($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "  +        $this->integralBackoff = ceil($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;"
+      ],
+      "context": [
+        "               throw new InvalidArgumentException('Backoff multiplier must be finite and at least one.');",
+        "           }",
+        "           $this->jitterSource = new FullJitter($randomInt);",
+        "  -        $this->integralBackoff = floor($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "  +        $this->integralBackoff = ceil($multiplier) === $multiplier ? new BaseExponentialBackoff($initialDelayMilliseconds, $maximumDelayMilliseconds, $multiplier) : null;",
+        "       }",
+        "       public function delayFor(int $retryOrdinal): int",
+        "       {"
+      ],
+      "review_group": "backoff_integrality_predicate"
+    },
+    {
+      "id": "12d659d368a06911",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 59,
+      "operator": "RemoveDoubleCast",
+      "patch": [
+        "  -        $interval = (float) $initial;",
+        "  +        $interval = $initial;"
+      ],
+      "context": [
+        "           if ($retryOrdinal === 1 || $initial === 0 || $initial === $this->maximumDelayMilliseconds) {",
+        "               return $initial;",
+        "           }",
+        "  -        $interval = (float) $initial;",
+        "  +        $interval = $initial;",
+        "           $factor = $this->multiplier;",
+        "           $exponent = $retryOrdinal - 1;",
+        "           // Keep the rounding of Queue's float exponentiation by squaring."
+      ],
+      "review_group": "backoff_numeric_casts_open"
+    },
+    {
+      "id": "63885d0141a8af7d",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 70,
+      "operator": "RemoveDoubleCast",
+      "patch": [
+        "  -                if ($interval >= (float) PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {",
+        "  +                if ($interval >= PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {"
+      ],
+      "context": [
+        "           while ($exponent > 0) {",
+        "               if (($exponent & 1) === 1) {",
+        "                   $interval *= $factor;",
+        "  -                if ($interval >= (float) PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {",
+        "  +                if ($interval >= PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {",
+        "                       return $this->maximumDelayMilliseconds;",
+        "                   }",
+        "               }"
+      ],
+      "review_group": "backoff_numeric_casts_open"
+    },
+    {
+      "id": "29212e22bacad117",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 70,
+      "operator": "GreaterOrEqualToGreater",
+      "patch": [
+        "  -                if ($interval >= (float) PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {",
+        "  +                if ($interval >= (float) PHP_INT_MAX || (int) $interval > $this->maximumDelayMilliseconds) {"
+      ],
+      "context": [
+        "           while ($exponent > 0) {",
+        "               if (($exponent & 1) === 1) {",
+        "                   $interval *= $factor;",
+        "  -                if ($interval >= (float) PHP_INT_MAX || (int) $interval >= $this->maximumDelayMilliseconds) {",
+        "  +                if ($interval >= (float) PHP_INT_MAX || (int) $interval > $this->maximumDelayMilliseconds) {",
+        "                       return $this->maximumDelayMilliseconds;",
+        "                   }",
+        "               }"
+      ],
+      "review_group": "backoff_cap_prior_disposition"
+    },
+    {
+      "id": "e84c80aa72081c98",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 76,
+      "operator": "GreaterToGreaterOrEqual",
+      "patch": [
+        "  -            if ($exponent > 0) {",
+        "  +            if ($exponent >= 0) {"
+      ],
+      "context": [
+        "                   }",
+        "               }",
+        "               $exponent = intdiv($exponent, 2);",
+        "  -            if ($exponent > 0) {",
+        "  +            if ($exponent >= 0) {",
+        "                   $factor *= $factor;",
+        "               }",
+        "           }"
+      ],
+      "review_group": "backoff_unused_final_square"
+    },
+    {
+      "id": "b00cd4b08eacee11",
+      "file": "src/Retry/ExponentialBackoff.php",
+      "line": 76,
+      "operator": "DecrementInteger",
+      "patch": [
+        "  -            if ($exponent > 0) {",
+        "  +            if ($exponent > -1) {"
+      ],
+      "context": [
+        "                   }",
+        "               }",
+        "               $exponent = intdiv($exponent, 2);",
+        "  -            if ($exponent > 0) {",
+        "  +            if ($exponent > -1) {",
+        "                   $factor *= $factor;",
+        "               }",
+        "           }"
+      ],
+      "review_group": "backoff_unused_final_square"
+    }
+  ],
+  "native_time_boundary_follow_up": {
+    "date": "2026-12-13",
+    "scope": "Public native timestamp-loss characterization and read-only acceptance of the normal exact-commit CI; no local mutation replay or manual detection credit.",
+    "previous_inventory": {
+      "commit": "c363bf32070e6eb1369b4964cd8dd036e7aaf772",
+      "path": "docs/evidence/redis-integration-mutations-2026-12-13.json",
+      "sha256": "744c7cfa1ccfd626370693a7c65d73ca83c613357ca3ab872ad9c88c8a55aa19",
+      "review_status_counts": {
+        "not_promoted_source_review": 52,
+        "open_not_proved": 15,
+        "prior_disposition_not_retested": 24,
+        "allocation_only_not_functional_detection": 1
+      },
+      "review_counts": {
+        "redis_snapshot_public_outcome": 6,
+        "redis_optional_slots": 2,
+        "redis_finished_callback": 1,
+        "redis_timing_proof_open": 10,
+        "opaque_identity_prior_disposition": 8,
+        "unhanded_delivery_prior_disposition": 1,
+        "diagnostic_text_prior_disposition": 12,
+        "pagination_complexity_prior_disposition": 1,
+        "header_budget_prior_disposition": 1,
+        "backoff_cap_prior_disposition": 1,
+        "inmemory_private_key_layout": 2,
+        "inmemory_reachable_entry_invariants": 3,
+        "inmemory_retry_candidate_membership": 1,
+        "inmemory_authenticated_cursor_producer": 13,
+        "inmemory_closed_session_guard": 2,
+        "inmemory_default_wait": 1,
+        "time_microsecond_numeric_cast": 1,
+        "time_native_reconstruction_open": 3,
+        "backoff_integrality_predicate": 2,
+        "backoff_numeric_casts_open": 2,
+        "backoff_unused_final_square": 2,
+        "codec_cached_header_allocation": 1,
+        "codec_preallocation_guards_open": 2,
+        "codec_validated_and_final_guards": 14
+      },
+      "verdict": "No additional supported public behavior candidate promoted beyond the separately verified input-date and live-pagination characterizations.",
+      "limits": [
+        "All 92 IDs, paths, lines, operators and exact patch lines were checked against the cited raw CI log.",
+        "Fifteen entries remain open without a sufficient independent public oracle after the separately recorded two-entry source follow-up. They are neither detected nor proved equivalent.",
+        "Twenty-four entries retain earlier dispositions without new execution; one concerns repeated allocation of immutable headers.",
+        "Source/specification reasoning is not manual mutation credit and does not remove any generated entry from the denominator.",
+        "The dated inventory belongs to the source/run above; the earlier 91-entry inventory is retained as a separate historical record.",
+        "The new characterization sensitivity controls are documented separately and are not generated Pest mutations."
+      ]
+    },
+    "tests_commit": "8d3e47107d9eb47199419914ed79d1c7cf51edc8",
+    "run": 49118166165,
+    "run_url": "https://github.com/componenta/queue/actions/runs/49118166165",
+    "source_tree": "1c97d8bf258ffcc7fda8b938f15b6107c3054396",
+    "source_unchanged": true,
+    "observed_counts": {
+      "generated": 1454,
+      "detected": 1291,
+      "untested": 90,
+      "uncovered": 66,
+      "timeouts": 7,
+      "strict_percent": 88.78954607977991
+    },
+    "functional_acceptance": {
+      "tests": 499,
+      "assertions": 5203,
+      "coverage_percent": 99.1,
+      "jobs_passed": 4,
+      "attempt": 1,
+      "skipped": 0
+    },
+    "time_mutation_assessments": [
+      {
+        "profile": "core (6.2)",
+        "job_id": 151093132238,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      },
+      {
+        "profile": "core (7.4)",
+        "job_id": 151093132586,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      },
+      {
+        "profile": "core (8.4)",
+        "job_id": 151093132519,
+        "aggregate_delta": {
+          "generated": 0,
+          "detected": 2,
+          "untested": -2,
+          "uncovered": 0,
+          "timeouts": 0
+        },
+        "targets": {
+          "a432e8df49377ba4": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "548775c3ea9f8ce5": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": null,
+            "assessment": "inferred_detected_from_reconciled_run_and_source_evidence"
+          },
+          "0c3b8609ff1f8850": {
+            "parent_explicit_status": "UNTESTED",
+            "current_explicit_status": "UNTESTED",
+            "assessment": "explicit_untested"
+          }
+        },
+        "qualification": "Stock compact output prints no TESTED or TIMEOUT ID records. Inferred detection combines complete explicit survivor/uncovered set reconciliation, unchanged generated source, aggregate counts and the slowest profile interpreted using the installed formatter/timeout source. It is not a directly printed per-ID TESTED result, and no new mutation replay was run. The profile timeout exclusion assumes ordinary nondecreasing wall-clock timing; it is not a universal proof against clock adjustments."
+      }
+    ],
+    "acceptance_sha256": "1a4dd7a846b154e4a83f245133b8b14c1dee772a5bf17601cd20a2dad67edc4d",
+    "limits": [
+      "The compact formatter does not print individual TESTED or TIMEOUT verdicts. The two individual detections are qualified inferences from reconciled aggregate counts, complete explicit ID sets and the reviewed timing profile/runner; no assertion-level killed record is invented.",
+      "The false-result variant remains explicitly UNTESTED; this native object with a changed timestamp does not make createFromFormat return false.",
+      "The native tests permit future exact reconstruction; only the ordinary epoch controls require success. The sentinel case also permits rejection without a partial state change.",
+      "The original source, raw-log provenance, 92 entries and snapshot official_counts below remain historical. This follow-up contains the later exact-CI counts."
+    ]
+  },
+  "official_counts_scope": "Original 0b0de047 / run49103369121 snapshot; later verified totals are in native_time_boundary_follow_up.observed_counts."
+}

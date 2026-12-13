@@ -57,6 +57,8 @@ Durable profiles target at-least-once delivery while their configured storage, r
 
 `Message`, `MessageType`, `Headers`, `RawMessage`, `DeliveryMetadata`, `LeaseSnapshot`, `FailureDetails`, failure read models and decision values are final immutable values. PHP `readonly` alone is insufficient for arrays containing references: construction reconstructs and validates string entries, breaking retained references. No mutable object, resource, closure or arbitrary PHP value is stored in headers.
 
+The date properties `DeliveryMetadata::receivedAt`, `LeaseSnapshot::expiresAt` and `FailureSummary::failedAt` preserve the instant, microseconds and timezone of the input. Public reads return independent native `DateTimeImmutable` values: reinitializing a returned date cannot change the owning snapshot or later reads of it. Constructor inputs are copied as well.
+
 | Value | Fields and meaning |
 | --- | --- |
 | `Message` | `id: string`, `type: MessageType`, `body: string`, `headers: Headers`. Body is opaque bytes, including an empty body. |
@@ -150,6 +152,24 @@ Delay starts at the adapter's acceptance/scheduling linearization point under it
 ### Receiving and resource lifecycle
 
 `receive` acquires at most one delivery. Zero wait performs one bounded poll; positive wait permits waiting up to the requested polling budget, subject to separately configured finite I/O deadlines. It may return sooner. `null` means no delivery was acquired in this poll, including contention; it is not proof that the whole queue is empty. A transport failure is an exception, never `null`.
+
+The Redis profile accepts shared `MonotonicClockInterface` and `SleeperInterface`
+dependencies on `RedisQueue::receiver()`, with native defaults. Each positive
+call creates a new local deadline before its first poll. I/O consumes that
+budget. After an empty poll and after a wait, the budget is sampled again;
+once exhausted, no further poll starts. Sleep is interruptible, and conversion
+to whole microseconds rounds a positive fractional remainder upward. No exact
+polling period is promised. An already started poll may return its delivery
+after the budget expires, without another timing-provider access that could
+hide the acquired delivery. Zero wait does not access either timing provider.
+
+A local timing-provider failure is propagated as the original infrastructure
+error. It does not by itself close an idle receiver or make previously confirmed
+Redis maintenance indeterminate; callers may explicitly issue another operation.
+The Worker still closes its session before propagating infrastructure failures.
+Clock and sleeper implementations used together must provide progress for a
+positive budget. The local monotonic budget never supplies Redis eligibility,
+visibility or settlement timestamps.
 
 A receiver owns its consumption session and allows one outstanding delivery at a time in v1. Calling `receive` while its previous delivery is active is a state error. Settlement makes the slot available; a lost or indeterminate delivery terminates that session, so recovery requires a new receiver. Calls are not reentrant or fiber-safe unless a later profile explicitly says so.
 

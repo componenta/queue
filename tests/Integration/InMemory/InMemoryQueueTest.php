@@ -292,6 +292,40 @@ it('provides scoped keyset pages and immutable failed-message snapshots', functi
         ->toThrow(\InvalidArgumentException::class);
 });
 
+it('continues live pending pages after returned and unreturned failures are discarded', function (): void {
+    [$queue] = queue();
+    $receiver = $queue->receiver();
+    try {
+        foreach (['page-a', 'page-b', 'page-c', 'page-d'] as $id) {
+            $queue->publisher()->publish(message($id));
+            $delivery = $receiver->receive();
+            expect($delivery)->not->toBeNull();
+            $delivery->fail(new FailureDetails(FailureReason::Handler));
+        }
+    } finally {
+        $receiver->close();
+    }
+
+    $store = $queue->failures();
+    $failureIds = [];
+    foreach ($store->page(new FailureQuery(4, status: FailureStatus::Pending))->items as $item) {
+        $failureIds[$item->messageId] = $item->failureId;
+    }
+    expect(array_keys($failureIds))->toBe(['page-a', 'page-b', 'page-c', 'page-d']);
+
+    $first = $store->page(new FailureQuery(1, status: FailureStatus::Pending));
+    expect(array_map(fn ($item) => $item->messageId, $first->items))->toBe(['page-a'])
+        ->and($first->nextCursor)->not->toBeNull();
+
+    $store->discard($failureIds['page-a']);
+    $store->discard($failureIds['page-b']);
+    expect($store->find($failureIds['page-a'])?->summary->status)->toBe(FailureStatus::Discarded)
+        ->and($store->find($failureIds['page-b'])?->summary->status)->toBe(FailureStatus::Discarded);
+
+    $continuation = $store->page(new FailureQuery(2, $first->nextCursor, FailureStatus::Pending));
+    expect(array_map(fn ($item) => $item->messageId, $continuation->items))->toBe(['page-c', 'page-d']);
+});
+
 it('redrives one new generation idempotently and never resurrects older failure history', function (): void {
     [$queue, $clock] = queue();
     $queue->publisher()->publish(message());
@@ -641,4 +675,54 @@ it('does not duplicate candidate slots on retry or hide ready work behind the po
     }
     expect($observed)->toHaveCount(63)->and(array_unique($observed))->toHaveCount(63)
         ->and($receiver->receive())->toBeNull();
+});
+
+
+it('uses the entire documented candidate budget but never reserves beyond one bounded poll', function (): void {
+    [$queue, $clock, $codec] = queue();
+    $publisher = $queue->publisher();
+    $receiver = $queue->receiver();
+    for ($i = 1; $i <= 64; ++$i) {
+        $publisher->publish(message('future-' . $i), 1000);
+    }
+    $publisher->publish(message('ready'));
+    expect($receiver->receive())->toBeNull();
+
+    $delivery = $receiver->receive();
+    expect($delivery)->not->toBeNull()
+        ->and($codec->decode($delivery->raw())->id)->toBe('ready');
+    $delivery->acknowledge();
+    expect($receiver->receive())->toBeNull();
+
+    $clock->advanceMilliseconds(1000);
+    $ids = [];
+    for ($i = 0; $i < 66; ++$i) {
+        $delivery = $receiver->receive();
+        if ($delivery !== null) {
+            $ids[] = $codec->decode($delivery->raw())->id;
+            $delivery->acknowledge();
+        }
+    }
+
+    sort($ids, SORT_STRING);
+    $expected = array_map(static fn (int $i): string => 'future-' . $i, range(1, 64));
+    sort($expected, SORT_STRING);
+    expect($ids)->toBe($expected)
+        ->and($receiver->receive())->toBeNull();
+});
+
+it('a positive in-memory wait does not advance the configured clock or reserve future work early', function (): void {
+    [$queue, $clock, $codec] = queue();
+    $now = $clock->now();
+    $queue->publisher()->publish(message('future'), 1);
+    $receiver = $queue->receiver();
+    expect($receiver->receive(1000))->toBeNull()
+        ->and($clock->now())->toEqual($now);
+    $clock->advanceMilliseconds(1);
+    $delivery = $receiver->receive(1);
+    expect($delivery)->not->toBeNull()
+        ->and($codec->decode($delivery->raw())->id)->toBe('future')
+        ->and($delivery->metadata()->deliveryCount)->toBe(1);
+    $delivery->acknowledge();
+    $receiver->close();
 });

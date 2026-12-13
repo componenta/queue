@@ -39,7 +39,11 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
         }
 
         $applicationHeaderBytes = $this->headerBytes($message->headers);
-        $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);
+        static $rawHeaders = null;
+        if (!$rawHeaders instanceof Headers) {
+            $rawHeaders = new Headers(['content-type' => self::CONTENT_TYPE]);
+        }
+
         $headerBytes = $this->headerBytes($rawHeaders);
         $wireBudget = $this->remainingWireBudget($headerBytes);
         $base64Groups = intdiv($bodyLength, 3) + ($bodyLength % 3 === 0 ? 0 : 1);
@@ -230,11 +234,13 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
 
             if ($character === '"') {
                 $start = $offset;
+                $hasEscapes = false;
                 for (++$offset; $offset < $length;) {
                     $offset += strcspn($json, "\"\\", $offset);
                     if ($json[$offset] === '"') {
                         break;
                     }
+                    $hasEscapes = true;
                     $offset += 2;
                 }
 
@@ -242,8 +248,9 @@ final readonly class JsonMessageCodec implements MessageCodecInterface
                     continue;
                 }
 
-                $token = substr($json, $start, $offset - $start + 1);
-                $key = json_decode($token, false, 2, JSON_THROW_ON_ERROR);
+                $key = $hasEscapes
+                    ? json_decode(substr($json, $start, $offset - $start + 1), false, 2, JSON_THROW_ON_ERROR)
+                    : substr($json, $start + 1, $offset - $start - 1);
                 if (!is_string($key)) {
                     throw new \LogicException('A validated JSON member name did not decode to a string.');
                 }
