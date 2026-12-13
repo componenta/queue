@@ -1355,3 +1355,90 @@ matched; independent ordinary reviews covered both final public oracles and
 the control evidence. No external review-skill certification is claimed.
 Production, dependencies, thresholds and workflows are unchanged. Work remains
 on refactor/unify-redis-delivery; no main merge or release was performed.
+
+## Backoff numeric-cast source review — 2026-12-13
+
+This documentation-only follow-up reviews two remaining RemoveDoubleCast
+records against Queue revision
+`c7473c5bc059a83b6fedd09d2883d0b17ece3f9e`. Both casts remain in production;
+the source tree stays `1c97d8bf258ffcc7fda8b938f15b6107c3054396`. No test,
+mutation replay, fault control or benchmark was executed for this follow-up.
+
+The [Queue specification](specification.md) defines non-negative initial and
+maximum delays, a finite multiplier of at least one, capped native
+floating-point exponentiation by squaring for fractional multipliers, and full
+jitter within the resulting integer interval. The review follows that existing
+contract without adding a Retry boundary or an exact internal representation
+requirement.
+
+### Initial interval conversion: 12d659d368a06911
+
+This variant removes `(float)` from the assignment of initial to interval.
+The preceding early returns leave only retryOrdinal >= 2 and
+`1 <= initial < maximum <= PHP_INT_MAX`. Therefore exponent = retryOrdinal - 1
+is a positive integer. Repeated integer halving must reach a set bit, and the
+loop must execute interval *= factor at least once before comparing interval
+or reaching the final return. No public observer receives interval before that
+multiplication. Factor is a float initially and remains one after squaring.
+
+In the official
+[PHP 8.5.13 Zend operators](https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_operators.c),
+mul_function_fast converts the integer operand of int-times-double to double
+before the same multiplication used for double-times-double. The corresponding
+[VM handlers](https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_vm_def.h)
+use the same conversion; ZEND_ASSIGN_OP dispatches compound assignment to the
+binary operation. Removing this cast consequently moves the required
+conversion to the first multiplication. Rounding of a large initial integer
+above 2^53 occurs in both variants before multiplication, so it does not
+provide a distinguishing public result here.
+
+### Integer-bound conversion: 63885d0141a8af7d
+
+This variant removes `(float)` from PHP_INT_MAX in the first saturation guard.
+Interval is already a float at that comparison. PHP 8.5.13's zend_compare and
+ZEND_IS_SMALLER_OR_EQUAL paths convert an integer operand to double for a mixed
+float/integer comparison. On the reviewed 64-bit binary64 model, both the
+explicit and implicit conversions turn `2^63 - 1` into the same double `2^63`.
+Both versions therefore take the same guard at equality and at positive INF,
+before the later cast to int.
+
+Initial is positive on this path and factor starts finite and at least one;
+their products stay positive or reach INF. Zero was returned before this loop,
+so zero-times-INF cannot introduce a NAN case here. The saturation guard itself
+continues to protect the native integer boundary; this review only concerns
+the explicit conversion of its bound.
+
+### Disposition and evidence limits
+
+The [dated inventory](evidence/redis-integration-mutations-2026-12-13.json)
+now classifies exactly these two records as not_promoted_source_review. Its
+follow_up_review preserves the preceding published inventory URL, SHA256 and
+status counts, plus the separate reasoning and limits for each ID. All 92
+original entries, IDs, patch/context and raw-log provenance are unchanged.
+The earlier 91-entry inventory is untouched. The preceding section's 17-open
+assessment describes that earlier review; the updated counts are:
+
+| Review disposition | Before this follow-up | After this follow-up |
+| --- | --- | --- |
+| Not promoted after source review | 50 | 52 |
+| Open, not proved | 17 | 15 |
+| Prior disposition, not newly executed | 24 | 24 |
+| Allocation-only difference | 1 | 1 |
+
+The fifteen open records now comprise ten timing variants, three native date
+reconstruction variants and two early JSON materialization guards. These counts
+describe review work, not detected mutants. The cast analysis is limited to
+the reviewed Queue path and PHP 8.5.13 / 64-bit binary64 numeric model; it does
+not certify every future PHP release, JIT or nonstandard floating-point
+environment. No runtime or performance evidence was added, and no removal of
+the casts is proposed: the numeric conversion is still required, so moving
+it into a mixed-type operation alone does not demonstrate reduced cost.
+
+The latest complete acceptance remains revision `c7473c5b` in
+[CI 49108794010](https://github.com/componenta/queue/actions/runs/49108794010):
+all four jobs passed on the first attempt. Each Redis 6.2/7.4/8.4 profile
+reported 491 tests / 5,134 assertions and 99.0% line coverage. The official
+mutation result stays 1,289 detected, 92 UNTESTED, 66 UNCOVERED and seven
+timeouts out of 1,454. Strict detection stays 88.6519945%, with twenty further
+detections required for 90% at this denominator. No manual credit, exclusion,
+timeout credit or threshold change follows from this source review.

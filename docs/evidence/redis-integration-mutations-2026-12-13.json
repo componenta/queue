@@ -12,6 +12,70 @@
   },
   "scope": "All 92 UNTESTED records from the cited exact source and CI run. The 66 UNCOVERED and seven timeout entries remain separate and are not reclassified here.",
   "method": "Read-only review of exact mutant patch/context, reachable source paths, public specification and existing test behavior. This record includes no mutation replay or new execution and is not a formal equivalence proof.",
+  "follow_up_review": {
+    "date": "2026-12-13",
+    "scope": "Source-level review of only the two backoff numeric-cast records, using Queue c7473c5b and the official PHP 8.5.13 Zend sources. No production edit, new test, mutation replay or benchmark.",
+    "reviewed_queue_commit": "c7473c5bc059a83b6fedd09d2883d0b17ece3f9e",
+    "previous_inventory": {
+      "url": "https://github.com/componenta/queue/blob/c7473c5bc059a83b6fedd09d2883d0b17ece3f9e/docs/evidence/redis-integration-mutations-2026-12-13.json",
+      "sha256": "c859d7b498bb6e5909dd5232ef0137c1059dd9fd20f2c06122838e3d182db20b",
+      "review_status_counts": {
+        "not_promoted_source_review": 50,
+        "open_not_proved": 17,
+        "prior_disposition_not_retested": 24,
+        "allocation_only_not_functional_detection": 1
+      }
+    },
+    "runtime_source": {
+      "repository": "php/php-src",
+      "tag": "php-8.5.13",
+      "urls": [
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_operators.c",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_vm_def.h"
+      ],
+      "symbols": [
+        "mul_function_fast",
+        "zend_compare",
+        "ZEND_MUL",
+        "ZEND_ASSIGN_OP",
+        "ZEND_IS_SMALLER_OR_EQUAL"
+      ]
+    },
+    "changes": [
+      {
+        "id": "12d659d368a06911",
+        "from": "open_not_proved",
+        "to": "not_promoted_source_review",
+        "reason": "After early returns, retryOrdinal is at least two and 1 <= initial < maximum <= PHP_INT_MAX. The positive integer exponent necessarily reaches a set bit, so interval is multiplied by float factor before any comparison, final return or public observation. PHP 8.5.13's int-times-double path converts initial to double before the same multiplication as the double-times-double path. Removing the initial cast therefore moves the same conversion to the first multiplication, including rounding above 2^53.",
+        "limits": [
+          "This is reasoning from the reviewed reachable Queue path and PHP 8.5.13 numeric implementation, not a new executed case or mutation detection.",
+          "The argument is scoped to the reviewed 64-bit binary64 numeric model and does not certify every future PHP release, JIT implementation or nonstandard floating-point environment."
+        ]
+      },
+      {
+        "id": "63885d0141a8af7d",
+        "from": "open_not_proved",
+        "to": "not_promoted_source_review",
+        "reason": "At this comparison interval is already a float. PHP 8.5.13's mixed double/integer comparison converts PHP_INT_MAX to double, exactly as the removed explicit cast does. On the reviewed 64-bit binary64 model both compare against 2^63, including the equality and positive-INF cases, before the later int cast. Positive initial and factor, with zero handled earlier, prevent a reachable zero-times-INF NAN case.",
+        "limits": [
+          "The exact guard still matters; this review only concerns the redundant explicit conversion of its bound.",
+          "No runtime, JIT or floating-point-environment matrix was executed, and no claim is extended to every future PHP implementation."
+        ]
+      }
+    ],
+    "last_full_ci": {
+      "commit": "c7473c5bc059a83b6fedd09d2883d0b17ece3f9e",
+      "run": 49108794010,
+      "url": "https://github.com/componenta/queue/actions/runs/49108794010",
+      "note": "Previously accepted complete CI: 491 tests / 5134 assertions per Redis profile, with 1289 detected, 92 untested, 66 uncovered and seven timeouts out of 1454. This follow-up performs no new execution."
+    },
+    "limits": [
+      "All original entries, patch/context, raw-log provenance and official mutation counts are retained unchanged.",
+      "The historical group key backoff_numeric_casts_open is retained; its current status applies to exactly the two listed IDs.",
+      "The earlier 17-open/50-not-promoted report remains an accurate record of the preceding review. Current counts are 15 open and 52 not promoted after this additional source analysis.",
+      "No source exclusion, timeout credit, manual detection credit or performance improvement is claimed; both casts remain in production."
+    ]
+  },
   "official_counts": {
     "generated": 1454,
     "detected": 1289,
@@ -23,15 +87,15 @@
   "verdict": "No additional supported public behavior candidate promoted beyond the separately verified input-date and live-pagination characterizations.",
   "limits": [
     "All 92 IDs, paths, lines, operators and exact patch lines were checked against the cited raw CI log.",
-    "Seventeen entries remain open without a sufficient independent public oracle. They are neither detected nor proved equivalent.",
+    "Fifteen entries remain open without a sufficient independent public oracle after the separately recorded two-entry source follow-up. They are neither detected nor proved equivalent.",
     "Twenty-four entries retain earlier dispositions without new execution; one concerns repeated allocation of immutable headers.",
     "Source/specification reasoning is not manual mutation credit and does not remove any generated entry from the denominator.",
     "The dated inventory belongs to the source/run above; the earlier 91-entry inventory is retained as a separate historical record.",
     "The new characterization sensitivity controls are documented separately and are not generated Pest mutations."
   ],
   "review_status_counts": {
-    "not_promoted_source_review": 50,
-    "open_not_proved": 17,
+    "not_promoted_source_review": 52,
+    "open_not_proved": 15,
     "prior_disposition_not_retested": 24,
     "allocation_only_not_functional_detection": 1
   },
@@ -206,11 +270,18 @@
       ]
     },
     "backoff_numeric_casts_open": {
-      "status": "open_not_proved",
-      "reason": "No new distinguishing arithmetic input established. Existing finite numeric evidence is not promoted to a universal proof; standalone delayFor seam is not expanded in this read-only task.",
+      "status": "not_promoted_source_review",
+      "reason": "The two-entry follow-up traces mandatory numeric conversions in PHP 8.5.13: removing the initial cast makes the same conversion occur implicitly at the first float multiplication, which every remaining path reaches; removing the bound cast makes the same conversion occur implicitly in mixed float/integer comparison. No supported public distinction is established under that reviewed numeric model. The historical group key is retained; per-entry arguments and limits are in follow_up_review.",
       "evidence": [
         "src/Retry/ExponentialBackoff.php::intervalFor",
-        "docs/verification.md::public mutation review"
+        "docs/specification.md::ExponentialBackoff",
+        "docs/verification.md#backoff-numeric-cast-source-review--2026-12-13",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_operators.c",
+        "https://github.com/php/php-src/blob/php-8.5.13/Zend/zend_vm_def.h"
+      ],
+      "limits": [
+        "Source-level reasoning for the reviewed PHP 8.5.13 / 64-bit binary64 path; no formal equivalence certificate for all runtimes, JITs or floating-point environments.",
+        "No new test, replay, production cast removal, benchmark or official mutation-count change."
       ]
     },
     "backoff_unused_final_square": {
