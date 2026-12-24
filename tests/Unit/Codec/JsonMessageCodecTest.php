@@ -286,7 +286,13 @@ it('accounts for exact escaped metadata and base64 size at the complete wire bou
     expect($accepted->encode($message)->body)->toBe($expected)
         ->and($accepted->decode($accepted->encode($message))->body)->toBe($body)
         ->and(fn () => $rejected->encode($message))->toThrow(InvalidMessageException::class);
-})->with(['', "\xff", "\x00\xff", 'abc', 'a longer body']);
+})->with([
+    'empty body' => [''],
+    'one binary byte' => ["\xff"],
+    'two binary bytes' => ["\x00\xff"],
+    'three bytes' => ['abc'],
+    'longer body' => ['a longer body'],
+]);
 
 it('rejects metadata whose minimum wire size cannot fit the remaining budget', function (): void {
     $codec = codec(new MessageLimits(4096, 256, 4096, 3));

@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.5.13",
         "ext-json": "*",
-        "componenta/backoff": "^1.0",
+        "componenta/backoff": "^1.1.1",
         "componenta/clock": "^2.1",
         "componenta/redis": "^1.0",
         "psr/clock": "^1.0",
@@ -14,7 +14,7 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.95",
-        "pestphp/pest": "^4.7",
+        "pestphp/pest": "^4.7 || ^5.5",
         "phpbench/phpbench": "^1.7",
         "phpstan/phpstan": "^2.3",
         "predis/predis": "^3.8"
@@ -51,7 +51,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.0.x-dev"
+            "dev-main": "1.1.x-dev",
+            "dev-dev": "1.1.x-dev"
         }
     }
 }
