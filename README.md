@@ -23,10 +23,8 @@ usable without a framework, database or console application.
 
 The project baseline is PHP `^8.5.13`. The core uses `ext-json`, PSR-20 Clock,
 PSR-3 Log and Componenta Backoff. Redis polling uses Componenta Clock, which
-also requires `ext-mbstring`. The production manifest requires a stable
-Backoff 1.x release from Packagist. On this integration branch, Redis `^1.0`
-and Clock `^2.1` are provisional unpublished dependencies; CI installs and
-compares their exact reviewed sources.
+also requires `ext-mbstring`. The production manifest uses the published
+Backoff `^1.1.1`, Redis `^1.0` and Clock `^2.1` releases.
 
 ```sh
 composer update
@@ -100,7 +98,7 @@ causes in `ProcessingException`, including an additional close failure.
 Use `Componenta\Queue\Redis\RedisQueue` to publish and consume Queue messages on
 Redis 6.2 or newer. The constructor accepts the shared
 `Componenta\Redis\RedisExecutorInterface` from `componenta/redis`. Install
-Predis 3.8+ for the optional standalone RESP2 transport. The integration branch requires the provisional, unpublished `componenta/redis:^1.0` dependency, pinned in CI.
+Predis 3.8+ for the optional standalone RESP2 transport.
 
 ```php
 $executor = new \Componenta\Redis\Transport\PredisExecutor([
