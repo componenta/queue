@@ -21,6 +21,7 @@ use Componenta\Queue\Message;
 use Componenta\Queue\MessageLimits;
 use Componenta\Queue\MessageType;
 use Componenta\Queue\OperationOutcome;
+use Componenta\Queue\RawMessage;
 use Componenta\Queue\Redis\RedisQueue;
 use Componenta\Redis\Exception\RedisIndeterminateException;
 use Componenta\Redis\Exception\RedisNotExecutedException;
@@ -97,6 +98,97 @@ function queueDeliveryReservation(array $fields, mixed $count): array
         ['EVAL', $count],
     ];
 }
+
+test('publication records exact wire fields and accepts the full positive delay boundary', function (): void {
+    $stream = 'test:queue:{emails}:v1:stream';
+    $delayed = 'test:queue:{emails}:v1:delayed';
+    $executor = new QueueRedisReplySequence([
+        ['XADD', '12-3'],
+        ['EVAL', 1],
+        ['EVAL', 1],
+    ]);
+    $publisher = (new RedisQueue($executor, 'emails', queueDeliveryCodec(), 'test:queue:'))->publisher();
+    $message = new Message('publish-1', new MessageType('email.send', 1), "\0payload\xff", new Headers(['locale' => 'ru']));
+
+    $publisher->publish($message);
+    $publisher->publish($message, 2_147_483_647);
+    $publisher->publish($message, 2_147_483_647);
+
+    [$command, $arguments, $effect, $keys] = $executor->requests[0];
+    expect([$command, $effect, $keys])->toBe(['XADD', RedisOperationEffect::MayMutate, [$stream]]);
+    expect(array_slice($arguments, 0, 2))->toBe([$stream, '*']);
+    $fields = [];
+    foreach (array_chunk(array_slice($arguments, 2), 2) as [$key, $value]) {
+        expect($fields)->not->toHaveKey($key);
+        $fields[$key] = $value;
+    }
+    expect(array_keys($fields))->toBe(['body_base64', 'headers', 'retry_count', 'delivery_offset'])
+        ->and($fields['retry_count'])->toBe('0')
+        ->and($fields['delivery_offset'])->toBe('0');
+    $headers = json_decode($fields['headers'], true, flags: JSON_THROW_ON_ERROR);
+    $body = base64_decode($fields['body_base64'], true);
+    expect($body)->toBeString()
+        ->and($headers)->toBe(['content-type' => 'application/vnd.componenta.queue+json;version=1']);
+    $decoded = queueDeliveryCodec()->decode(new RawMessage($body, new Headers($headers)));
+    expect($decoded->id)->toBe('publish-1')
+        ->and($decoded->type->name)->toBe('email.send')
+        ->and($decoded->type->schemaVersion)->toBe(1)
+        ->and($decoded->headers->values)->toBe(['locale' => 'ru'])
+        ->and($decoded->body)->toBe("\0payload\xff");
+
+    $ids = [];
+    foreach (array_slice($executor->requests, 1) as [$command, $arguments, $effect, $keys]) {
+        expect([$command, $effect, $keys])->toBe(['EVAL', RedisOperationEffect::MayMutate, [$delayed]]);
+        expect(array_slice($arguments, 1, 3))->toBe(['1', $delayed, '2147483647']);
+        $member = json_decode($arguments[4], true, flags: JSON_THROW_ON_ERROR);
+        expect($member['id'])->toMatch('/\A[0-9a-f]{32}\z/');
+        $ids[] = $member['id'];
+        unset($member['id']);
+        expect($member)->toBe($fields);
+    }
+    expect($ids)->toHaveCount(2)->and($ids[0])->not->toBe($ids[1]);
+});
+
+test('publication rejects invalid delays before dispatch', function (int $delay): void {
+    $executor = new QueueRedisReplySequence([]);
+    $publisher = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->publisher();
+    $message = new Message('publish-2', new MessageType('email.send', 1), 'body');
+
+    expect(fn () => $publisher->publish($message, $delay))->toThrow(InvalidArgumentException::class);
+    expect($executor->requests)->toBe([]);
+})->with([-1, 2_147_483_648]);
+
+test('publication classifies unconfirmed replies and preserves transport failures', function (
+    string $command,
+    int $delay,
+    mixed $reply,
+    OperationOutcome $outcome,
+    string $diagnostic,
+): void {
+    $executor = new QueueRedisReplySequence([[$command, $reply]]);
+    $publisher = (new RedisQueue($executor, 'emails', queueDeliveryCodec()))->publisher();
+    $message = new Message('publish-3', new MessageType('email.send', 1), 'body');
+
+    try {
+        $publisher->publish($message, $delay);
+        $this->fail('Expected publication to fail.');
+    } catch (TransportException $error) {
+        expect($error::class)->toBe($outcome === OperationOutcome::NotApplied
+            ? TransportException::class : IndeterminateOperationException::class)
+            ->and($error->outcome)->toBe($outcome)
+            ->and($error->getMessage())->toBe($diagnostic)
+            ->and($error->getPrevious())->toBe($reply instanceof Throwable ? $reply : null);
+    }
+    expect($executor->requests)->toHaveCount(1);
+})->with([
+    'reserved stream ID' => ['XADD', 0, '0-0', OperationOutcome::Indeterminate, 'Redis did not confirm the queue publication.'],
+    'invalid stream ID' => ['XADD', 0, '', OperationOutcome::Indeterminate, 'Redis did not confirm the queue publication.'],
+    'unconfirmed insert' => ['EVAL', 1, 0, OperationOutcome::Indeterminate, 'Redis did not confirm the queue publication.'],
+    'wrong reply type' => ['EVAL', 1, '1', OperationOutcome::Indeterminate, 'Redis did not confirm the queue publication.'],
+    'before dispatch' => ['XADD', 0, new RedisNotExecutedException('Not sent.'), OperationOutcome::NotApplied, 'Redis queue publication was not executed.'],
+    'local rejection' => ['EVAL', 1, new InvalidArgumentException('Local validation rejected publication.'), OperationOutcome::NotApplied, 'Redis queue publication was not executed.'],
+    'unknown outcome' => ['XADD', 0, new RuntimeException('No reply.'), OperationOutcome::Indeterminate, 'Redis queue publication was not confirmed.'],
+]);
 
 test('delivery metadata retains its received timestamp after a caller reinitializes the returned date', function (): void {
     $executor = new QueueRedisReplySequence([
