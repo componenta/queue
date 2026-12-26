@@ -270,8 +270,24 @@ test('empty pending pages advance the cursor and a repeated cursor resets the sc
     }
     $receiver->close();
     $claims = array_values(array_filter($executor->requests, static fn (array $request): bool => $request[0] === 'XAUTOCLAIM'));
-    expect(array_map(static fn (array $request): string => $request[1][4], $claims))
-        ->toBe(['0-0', '8-0', '0-0']);
+    $stream = 'componenta:queue:{emails}:v1:stream';
+    $consumer = $claims[0][1][2];
+    expect($consumer)->toMatch('/\Aqueue:[0-9a-f]{32}\z/');
+    foreach (['0-0', '8-0', '0-0'] as $index => $cursor) {
+        expect($claims[$index])->toBe([
+            'XAUTOCLAIM',
+            [$stream, 'componenta-queue', $consumer, '300000', $cursor, 'COUNT', '1'],
+            RedisOperationEffect::MayMutate,
+            [$stream],
+        ]);
+    }
+    $reads = array_values(array_filter($executor->requests, static fn (array $request): bool => $request[0] === 'XREADGROUP'));
+    expect($reads)->toBe(array_fill(0, 3, [
+        'XREADGROUP',
+        ['GROUP', 'componenta-queue', $consumer, 'COUNT', '1', 'STREAMS', $stream, '>'],
+        RedisOperationEffect::MayMutate,
+        [$stream],
+    ]));
     expect(count($executor->requests))->toBe(13);
 });
 

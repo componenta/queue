@@ -162,12 +162,19 @@ it('rejects public writes and preserves date value snapshots on constructor reen
     ksort($expected);
     $value = $make($date);
     $replacementDate = new DateTimeImmutable('2030-01-02T03:04:05.654321+00:00');
-    foreach ([$dateProperty => $replacementDate, ...$replacementFields, 'extra' => 'new field'] as $name => $replacement) {
+    foreach ([$dateProperty => $replacementDate, ...$replacementFields] as $name => $replacement) {
         expect(function () use ($value, $name, $replacement): void {
             $value->{$name} = $replacement;
         })->toThrow(Error::class);
         expect(queueDateValueProjection($value, $dateProperty))->toBe($expected);
     }
+    try {
+        $value->extra = 'new field';
+        $this->fail('Expected dynamic property assignment to fail.');
+    } catch (Error $error) {
+        expect($error->getMessage())->toBe('Cannot write property ' . $value::class . '::$extra.');
+    }
+    expect(queueDateValueProjection($value, $dateProperty))->toBe($expected);
     expect(function () use ($value, $dateProperty): void {
         unset($value->{$dateProperty});
     })->toThrow(Error::class);
